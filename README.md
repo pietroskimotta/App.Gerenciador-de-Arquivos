@@ -10,10 +10,11 @@ Se o seletor do Android mostrar apenas **Recentes**, abra o menu de três pontos
 
 - Toque em uma subpasta para navegar. Use o caminho na parte superior ou o botão Voltar para subir um nível.
 - Busque por nome na pasta atual ou ordene por nome, data de modificação ou tamanho.
-- Toque em um arquivo para abri-lo com um app compatível. Use o menu de três pontos para compartilhar, renomear, excluir ou copiar.
+- Toque em um arquivo para abri-lo com um app compatível. Use o menu de três pontos para compartilhar, renomear, excluir, copiar ou mover.
 - Para copiar um arquivo, escolha **Copiar para outra pasta**, navegue até o destino dentro da pasta autorizada e toque em **Colar**.
+- Para mover um arquivo, escolha **Mover para outra pasta**, navegue até uma pasta diferente dentro da pasta autorizada e toque em **Mover aqui**. Se já houver um item com o mesmo nome no destino, escolha outra pasta ou renomeie um dos itens.
 
-As operações disponíveis dependem das permissões oferecidas pelo Android e pelo provedor da pasta. É possível criar, renomear e excluir pastas quando o provedor permite. A cópia é para arquivos individuais.
+As operações disponíveis dependem das permissões oferecidas pelo Android e pelo provedor da pasta. É possível criar, renomear e excluir pastas quando o provedor permite. A cópia e a movimentação são para arquivos individuais.
 
 ## Abrir o código no Android Studio
 

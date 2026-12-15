@@ -44,6 +44,21 @@ final class Documents {
         }
     }
 
+    static final class MoveException extends IOException {
+        private static final long serialVersionUID = 1L;
+        final boolean destinationWritten;
+
+        MoveException(String message) {
+            super(message);
+            destinationWritten = false;
+        }
+
+        MoveException(Throwable cause) {
+            super("O arquivo foi copiado, mas não foi possível confirmar a remoção da origem.", cause);
+            destinationWritten = true;
+        }
+    }
+
     static final class IncompleteCopyException extends IOException {
         private static final long serialVersionUID = 1L;
 
@@ -57,6 +72,12 @@ final class Documents {
 
     Documents(ContentResolver resolver) {
         this.resolver = resolver;
+    }
+
+    static boolean canMove(Entry entry) {
+        return !entry.folder() && (entry.supports(Document.FLAG_SUPPORTS_MOVE)
+            || (!entry.supports(Document.FLAG_VIRTUAL_DOCUMENT)
+                && entry.supports(Document.FLAG_SUPPORTS_DELETE)));
     }
 
     Entry read(Uri uri) throws IOException {
@@ -106,7 +127,7 @@ final class Documents {
         }
     }
 
-    void copy(Entry source, Uri parent) throws IOException {
+    Uri copy(Entry source, Uri parent) throws IOException {
         Uri destination = null;
         try (InputStream input = resolver.openInputStream(source.uri)) {
             if (input == null) {
@@ -132,6 +153,46 @@ final class Documents {
                 }
             }
             throw failure;
+        }
+        return destination;
+    }
+
+    void move(Uri sourceUri, Uri sourceParent, Uri destinationParent) throws IOException {
+        if (sourceParent.equals(destinationParent)) {
+            throw new MoveException("Escolha uma pasta diferente da origem.");
+        }
+        Entry source = read(sourceUri);
+        if (!canMove(source)) {
+            throw new MoveException("O provedor não permite mover este arquivo.");
+        }
+        for (Entry sibling : children(destinationParent)) {
+            if (source.name.equals(sibling.name)) {
+                throw new MoveException("Já existe um item com esse nome na pasta de destino.");
+            }
+        }
+
+        if (source.supports(Document.FLAG_SUPPORTS_MOVE)) {
+            if (DocumentsContract.moveDocument(resolver, source.uri, sourceParent, destinationParent) == null) {
+                throw new IOException("Falha ao mover arquivo");
+            }
+            return;
+        }
+
+        Uri destination = copy(source, destinationParent);
+        try {
+            Entry copied = read(destination);
+            if (!source.name.equals(copied.name)
+                    || (source.size >= 0 && copied.size >= 0 && source.size != copied.size)) {
+                throw new IOException("A cópia no destino tem nome ou tamanho diferente do original");
+            }
+            Entry currentSource = read(source.uri);
+            if (source.size != currentSource.size || source.modified != currentSource.modified) {
+                throw new IOException("O arquivo de origem foi alterado durante a cópia");
+            }
+            delete(source.uri);
+        } catch (IOException | RuntimeException failure) {
+            // Keep the completed destination when removing the source is uncertain.
+            throw new MoveException(failure);
         }
     }
 

@@ -71,7 +71,7 @@ public final class MainActivity extends Activity {
     private Documents documents;
     private SharedPreferences preferences;
     private Uri tree;
-    private Documents.Entry copySource;
+    private Transfer transfer;
     private String query = "";
     private int sort;
     private int listingVersion;
@@ -83,7 +83,7 @@ public final class MainActivity extends Activity {
     private boolean writable;
 
     private LinearLayout screen;
-    private LinearLayout copyBar;
+    private LinearLayout transferBar;
     private FrameLayout content;
     private ListView list;
     private FileAdapter adapter;
@@ -102,6 +102,20 @@ public final class MainActivity extends Activity {
         Crumb(Uri uri, String name) {
             this.uri = uri;
             this.name = name;
+        }
+    }
+
+    private static final class Transfer {
+        final Uri source;
+        final Uri parent;
+        final String name;
+        final boolean move;
+
+        Transfer(Uri source, Uri parent, String name, boolean move) {
+            this.source = source;
+            this.parent = parent;
+            this.name = name;
+            this.move = move;
         }
     }
 
@@ -126,6 +140,12 @@ public final class MainActivity extends Activity {
                     }
                 }
                 query = state.getString("query", "");
+                String source = state.getString("transferSource");
+                String parent = state.getString("transferParent");
+                if (source != null && parent != null) {
+                    transfer = new Transfer(Uri.parse(source), Uri.parse(parent),
+                        state.getString("transferName"), state.getBoolean("transferMove"));
+                }
             }
         }
         render();
@@ -150,6 +170,12 @@ public final class MainActivity extends Activity {
         state.putString("query", query);
         state.putStringArrayList("path", uris);
         state.putStringArrayList("names", names);
+        if (transfer != null && !working) {
+            state.putString("transferSource", transfer.source.toString());
+            state.putString("transferParent", transfer.parent.toString());
+            state.putString("transferName", transfer.name);
+            state.putBoolean("transferMove", transfer.move);
+        }
     }
 
     @Override
@@ -322,12 +348,12 @@ public final class MainActivity extends Activity {
         list.setAdapter(adapter);
         content.addView(list, new FrameLayout.LayoutParams(-1, -1));
 
-        copyBar = row();
-        padding(copyBar, 12, 2, 5, 2);
-        copyBar.setBackground(shape(PALE, 16));
+        transferBar = row();
+        padding(transferBar, 12, 2, 5, 2);
+        transferBar.setBackground(shape(PALE, 16));
         LinearLayout.LayoutParams footer = dimensions(-1, 54);
         footer.setMargins(dp(20), dp(4), dp(20), dp(10));
-        screen.addView(copyBar, footer);
+        screen.addView(transferBar, footer);
         updateActions();
         refreshBreadcrumbs();
     }
@@ -383,7 +409,7 @@ public final class MainActivity extends Activity {
         path.clear();
         path.add(new Crumb(DocumentsContract.buildDocumentUriUsingTree(
             tree, DocumentsContract.getTreeDocumentId(tree)), "Pasta autorizada"));
-        copySource = null;
+        transfer = null;
         query = "";
         render();
         load();
@@ -622,11 +648,11 @@ public final class MainActivity extends Activity {
         }
         if (normalFile && writable && !working) {
             names.add("Copiar para outra pasta");
-            actions.add(() -> {
-                copySource = entry;
-                updateActions();
-                toast("Abra uma pasta de destino e toque em Colar.");
-            });
+            actions.add(() -> startTransfer(entry, false));
+        }
+        if (writable && !working && Documents.canMove(entry)) {
+            names.add("Mover para outra pasta");
+            actions.add(() -> startTransfer(entry, true));
         }
         if (writable && !working && entry.supports(Document.FLAG_SUPPORTS_RENAME)) {
             names.add("Renomear");
@@ -646,26 +672,38 @@ public final class MainActivity extends Activity {
             .show();
     }
 
+    private void startTransfer(Documents.Entry entry, boolean move) {
+        transfer = new Transfer(entry.uri, current().uri, entry.name, move);
+        updateActions();
+        toast(move ? "Abra uma pasta de destino e toque em Mover aqui."
+            : "Abra uma pasta de destino e toque em Colar.");
+    }
+
+    private boolean canPaste() {
+        return transfer != null && canCreate && !working
+            && (!transfer.move || !transfer.parent.equals(current().uri));
+    }
+
     private void updateActions() {
         newFolder.setEnabled(canCreate && !working);
         newFolder.setAlpha(newFolder.isEnabled() ? 1f : 0.48f);
-        copyBar.removeAllViews();
-        copyBar.setVisibility(copySource == null ? View.GONE : View.VISIBLE);
-        if (copySource != null) {
-            TextView name = label(copySource.name, 14, INK, true);
+        transferBar.removeAllViews();
+        transferBar.setVisibility(transfer == null ? View.GONE : View.VISIBLE);
+        if (transfer != null) {
+            TextView name = label(transfer.name, 14, INK, true);
             name.setSingleLine(true);
             name.setEllipsize(TextUtils.TruncateAt.END);
-            copyBar.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
-            Button paste = button("Colar", false, this::paste);
-            paste.setEnabled(canCreate && !working);
+            transferBar.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+            Button paste = button(transfer.move ? "Mover aqui" : "Colar", false, this::paste);
+            paste.setEnabled(canPaste());
             paste.setAlpha(paste.isEnabled() ? 1f : 0.48f);
-            copyBar.addView(paste, dimensions(-2, 48));
-            Glyph cancel = iconButton("close", "Cancelar cópia", () -> {
-                copySource = null;
+            transferBar.addView(paste, dimensions(-2, 48));
+            Glyph cancel = iconButton("close", transfer.move ? "Cancelar movimentação" : "Cancelar cópia", () -> {
+                transfer = null;
                 updateActions();
             });
             cancel.setEnabled(!working);
-            copyBar.addView(cancel, dimensions(44, 48));
+            transferBar.addView(cancel, dimensions(44, 48));
         }
     }
 
@@ -697,10 +735,16 @@ public final class MainActivity extends Activity {
     }
 
     private void paste() {
-        Documents.Entry source = copySource;
-        Uri parent = current().uri;
-        if (source != null && canCreate) {
-            mutate(() -> documents.copy(source, parent), "Arquivo copiado.",
+        if (!canPaste()) {
+            return;
+        }
+        Transfer pending = transfer;
+        Uri destination = current().uri;
+        if (pending.move) {
+            mutate(() -> documents.move(pending.source, pending.parent, destination),
+                "Arquivo movido.", "Não foi possível mover o arquivo. Confira a origem e o destino.", true);
+        } else {
+            mutate(() -> documents.copy(documents.read(pending.source), destination), "Arquivo copiado.",
                 "Não foi possível copiar o arquivo. Confira a origem e o destino.", true);
         }
     }
@@ -741,7 +785,7 @@ public final class MainActivity extends Activity {
         void run() throws IOException;
     }
 
-    private void mutate(Mutation mutation, String success, String error, boolean clearCopy) {
+    private void mutate(Mutation mutation, String success, String error, boolean clearTransfer) {
         if (working) {
             return;
         }
@@ -755,17 +799,22 @@ public final class MainActivity extends Activity {
                 completed = true;
             } catch (IOException | RuntimeException failure) {
                 Log.w("Pasta", "File operation failed", failure);
-                status = failure instanceof Documents.IncompleteCopyException ? failure.getMessage() : error;
+                if (failure instanceof Documents.MoveException) {
+                    status = failure.getMessage();
+                    completed = ((Documents.MoveException) failure).destinationWritten;
+                } else {
+                    status = failure instanceof Documents.IncompleteCopyException ? failure.getMessage() : error;
+                }
             }
             String message = status;
-            boolean copied = completed && clearCopy;
+            boolean transferFinished = completed && clearTransfer;
             runOnUiThread(() -> {
                 if (closed) {
                     return;
                 }
                 working = false;
-                if (copied) {
-                    copySource = null;
+                if (transferFinished) {
+                    transfer = null;
                 }
                 toast(message);
                 load();
