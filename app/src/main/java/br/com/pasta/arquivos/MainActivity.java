@@ -95,6 +95,7 @@ public final class MainActivity extends Activity {
     private LinearLayout selectionOptions;
     private TextView selectionCount;
     private Button selectAll;
+    private Button invertSelection;
     private final Button[] selectionActions = new Button[BatchAction.values().length];
     private FrameLayout content;
     private ListView list;
@@ -427,20 +428,21 @@ public final class MainActivity extends Activity {
         add(controls, folderOptions, -1, -2, 8);
 
         selectionOptions = column();
-        LinearLayout selectionHeader = row();
         selectionCount = label("", 15, INK, true);
-        selectionHeader.addView(selectionCount, new LinearLayout.LayoutParams(0, -2, 1));
+        selectionOptions.addView(selectionCount, dimensions(-1, -2));
         selectAll = button("Selecionar todos", false, this::selectAllFiles);
         selectAll.setContentDescription("Selecionar todos os arquivos da pasta");
+        invertSelection = button("Inverter seleção", false, this::invertSelection);
         Button deselectAll = button("Desmarcar todos", false, this::clearSelection);
-        for (Button command : new Button[]{selectAll, deselectAll}) {
+        LinearLayout selectionCommands = row();
+        for (Button command : new Button[]{selectAll, invertSelection, deselectAll}) {
             command.setMinimumHeight(dp(48));
             padding(command, 6, 0, 6, 0);
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1.25f);
-            params.leftMargin = dp(6);
-            selectionHeader.addView(command, params);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
+            params.leftMargin = command == selectAll ? 0 : dp(6);
+            selectionCommands.addView(command, params);
         }
-        selectionOptions.addView(selectionHeader, dimensions(-1, -2));
+        add(selectionOptions, selectionCommands, -1, -2, 6);
         LinearLayout actions = row();
         for (BatchAction action : BatchAction.values()) {
             Button button = button(action.label, false, () -> applySelection(action));
@@ -827,9 +829,12 @@ public final class MainActivity extends Activity {
         if (selecting) {
             int size = selected.size();
             selectionCount.setText(size == 1 ? "1 arquivo selecionado" : size + " arquivos selecionados");
-            selectAll.setEnabled(!loading && !loadFailed && !working
+            boolean canChangeSelection = !loading && !loadFailed && !working;
+            selectAll.setEnabled(canChangeSelection
                 && entries.stream().anyMatch(entry -> !entry.folder() && !selected.contains(entry.uri)));
             selectAll.setAlpha(selectAll.isEnabled() ? 1f : 0.48f);
+            invertSelection.setEnabled(canChangeSelection);
+            invertSelection.setAlpha(canChangeSelection ? 1f : 0.48f);
             List<Documents.Entry> items = selectedEntries();
             for (BatchAction action : BatchAction.values()) {
                 Button button = selectionActions[action.ordinal()];
@@ -937,6 +942,23 @@ public final class MainActivity extends Activity {
                 selected.add(entry.uri);
             }
         }
+        adapter.notifyDataSetChanged();
+        updateActions();
+    }
+
+    private void invertSelection() {
+        if (loading || loadFailed || working) {
+            return;
+        }
+        hideKeyboard();
+        LinkedHashSet<Uri> inverted = new LinkedHashSet<>();
+        for (Documents.Entry entry : entries) {
+            if (!entry.folder() && !selected.contains(entry.uri)) {
+                inverted.add(entry.uri);
+            }
+        }
+        selected.clear();
+        selected.addAll(inverted);
         adapter.notifyDataSetChanged();
         updateActions();
     }

@@ -16,9 +16,10 @@ Se o seletor do Android mostrar apenas **Recentes**, abra o menu de três pontos
 
 ### Seleção múltipla
 
-1. Pressione e segure um arquivo ou escolha **Selecionar arquivos** no menu de três pontos. Toque em outros arquivos para incluí-los ou use **Selecionar todos** para marcar todos os arquivos da pasta atual, inclusive os ocultados pela busca. A ação deixa as subpastas de fora. Use **Desmarcar todos** para limpar a seleção inteira e voltar à lista normal, mantendo a busca atual.
-2. Toque em **Copiar** ou **Mover**, navegue até o destino e finalize com **Colar** ou **Mover aqui**. Para excluir os arquivos selecionados, toque em **Excluir** e confirme.
-3. Se algum arquivo não puder ser processado, o app mostra quantos foram concluídos e indica quais tiveram problemas.
+1. Pressione e segure um arquivo ou escolha **Selecionar arquivos** no menu de três pontos. Toque em outros arquivos para marcá-los.
+2. Use **Selecionar todos** para marcar os arquivos da pasta ou **Inverter seleção** para desmarcar os selecionados e marcar os demais. As duas ações incluem arquivos ocultados pela busca e deixam as subpastas de fora. **Desmarcar todos** limpa a seleção e mantém a busca atual.
+3. Toque em **Copiar** ou **Mover**, navegue até o destino e finalize com **Colar** ou **Mover aqui**. Para excluir os arquivos selecionados, toque em **Excluir** e confirme.
+4. Se algum arquivo não puder ser processado, o app mostra quantos foram concluídos e indica quais tiveram problemas.
 
 As operações disponíveis dependem das permissões oferecidas pelo Android e pelo provedor da pasta. É possível criar, renomear e excluir pastas quando o provedor permite. A cópia e a movimentação estão disponíveis para arquivos, inclusive em lote.
 
