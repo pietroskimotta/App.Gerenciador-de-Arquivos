@@ -15,6 +15,8 @@ import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.DocumentsContract;
 import android.provider.DocumentsContract.Document;
 import android.text.Editable;
@@ -45,11 +47,14 @@ import java.io.IOException;
 import java.text.Collator;
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 
 public final class MainActivity extends Activity {
     static final int BG = 0xFFF7F6FC;
@@ -67,11 +72,13 @@ public final class MainActivity extends Activity {
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final ArrayList<Crumb> path = new ArrayList<>();
     private final ArrayList<Documents.Entry> visible = new ArrayList<>();
+    private final LinkedHashSet<Uri> selected = new LinkedHashSet<>();
     private List<Documents.Entry> entries = new ArrayList<>();
     private Documents documents;
     private SharedPreferences preferences;
     private Uri tree;
     private Transfer transfer;
+    private BatchJob batch;
     private String query = "";
     private int sort;
     private int listingVersion;
@@ -84,6 +91,10 @@ public final class MainActivity extends Activity {
 
     private LinearLayout screen;
     private LinearLayout transferBar;
+    private LinearLayout folderOptions;
+    private LinearLayout selectionOptions;
+    private TextView selectionCount;
+    private final Button[] selectionActions = new Button[BatchAction.values().length];
     private FrameLayout content;
     private ListView list;
     private FileAdapter adapter;
@@ -106,16 +117,69 @@ public final class MainActivity extends Activity {
     }
 
     private static final class Transfer {
-        final Uri source;
+        final ArrayList<Uri> sources;
+        final ArrayList<String> names;
         final Uri parent;
-        final String name;
         final boolean move;
 
-        Transfer(Uri source, Uri parent, String name, boolean move) {
-            this.source = source;
+        Transfer(List<Documents.Entry> entries, Uri parent, boolean move) {
+            this(new ArrayList<>(entries.size()), new ArrayList<>(entries.size()), parent, move);
+            for (Documents.Entry entry : entries) {
+                sources.add(entry.uri);
+                names.add(entry.name);
+            }
+        }
+
+        Transfer(ArrayList<Uri> sources, ArrayList<String> names, Uri parent, boolean move) {
+            this.sources = sources;
+            this.names = names;
             this.parent = parent;
-            this.name = name;
             this.move = move;
+        }
+    }
+
+    private enum BatchAction {
+        COPY("Copiar", "copiados"),
+        MOVE("Mover", "movidos"),
+        DELETE("Excluir", "excluídos");
+
+        final String label;
+        final String completed;
+
+        BatchAction(String label, String completed) {
+            this.label = label;
+            this.completed = completed;
+        }
+
+        boolean allows(Documents.Entry entry) {
+            if (entry.folder()) {
+                return false;
+            }
+            switch (this) {
+                case COPY: return !entry.supports(Document.FLAG_VIRTUAL_DOCUMENT);
+                case MOVE: return Documents.canMove(entry);
+                case DELETE: return entry.supports(Document.FLAG_SUPPORTS_DELETE);
+                default: throw new AssertionError(this);
+            }
+        }
+    }
+
+    private static final class BatchJob {
+        final int total;
+        final BatchAction action;
+        Consumer<BatchJob> listener;
+        ArrayList<String> failures;
+
+        BatchJob(int total, BatchAction action) {
+            this.total = total;
+            this.action = action;
+        }
+
+        void finish(ArrayList<String> failures) {
+            this.failures = failures;
+            if (listener != null) {
+                listener.accept(this);
+            }
         }
     }
 
@@ -123,6 +187,8 @@ public final class MainActivity extends Activity {
     public void onCreate(Bundle state) {
         super.onCreate(state);
         documents = new Documents(getContentResolver());
+        batch = (BatchJob) getLastNonConfigurationInstance();
+        working = batch != null;
         preferences = getSharedPreferences("pasta", MODE_PRIVATE);
         sort = preferences.getInt("sort", 0);
         String savedTree = preferences.getString("folder", null);
@@ -140,17 +206,28 @@ public final class MainActivity extends Activity {
                     }
                 }
                 query = state.getString("query", "");
-                String source = state.getString("transferSource");
-                String parent = state.getString("transferParent");
-                if (source != null && parent != null) {
-                    transfer = new Transfer(Uri.parse(source), Uri.parse(parent),
-                        state.getString("transferName"), state.getBoolean("transferMove"));
+                ArrayList<Uri> sources = state.getParcelableArrayList("transferSources");
+                ArrayList<String> transferNames = state.getStringArrayList("transferNames");
+                Uri parent = state.getParcelable("transferParent");
+                if (sources != null && !sources.isEmpty() && transferNames != null
+                        && sources.size() == transferNames.size() && parent != null && batch == null) {
+                    transfer = new Transfer(sources, transferNames, parent, state.getBoolean("transferMove"));
+                }
+                ArrayList<Uri> selection = state.getParcelableArrayList("selected");
+                if (selection != null && batch == null) {
+                    selected.addAll(selection);
                 }
             }
         }
         render();
         if (tree != null) {
             load();
+        }
+        if (batch != null) {
+            batch.listener = this::finishBatch;
+            if (batch.failures != null) {
+                finishBatch(batch);
+            }
         }
     }
 
@@ -171,11 +248,17 @@ public final class MainActivity extends Activity {
         state.putStringArrayList("path", uris);
         state.putStringArrayList("names", names);
         if (transfer != null && !working) {
-            state.putString("transferSource", transfer.source.toString());
-            state.putString("transferParent", transfer.parent.toString());
-            state.putString("transferName", transfer.name);
+            state.putParcelableArrayList("transferSources", transfer.sources);
+            state.putParcelable("transferParent", transfer.parent);
+            state.putStringArrayList("transferNames", transfer.names);
             state.putBoolean("transferMove", transfer.move);
         }
+        state.putParcelableArrayList("selected", new ArrayList<>(selected));
+    }
+
+    @Override
+    public Object onRetainNonConfigurationInstance() {
+        return batch;
     }
 
     @Override
@@ -190,13 +273,18 @@ public final class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         closed = true;
+        if (batch != null) {
+            batch.listener = null;
+        }
         io.shutdown();
         super.onDestroy();
     }
 
     @Override
     public void onBackPressed() {
-        if (path.size() > 1) {
+        if (!selected.isEmpty()) {
+            clearSelection();
+        } else if (path.size() > 1) {
             goTo(path.size() - 2);
         } else {
             super.onBackPressed();
@@ -324,18 +412,37 @@ public final class MainActivity extends Activity {
         });
         add(controls, searchBox, -1, 52, 14);
 
-        LinearLayout options = row();
+        folderOptions = row();
         count = label("", 13, MUTED, true);
-        options.addView(count, new LinearLayout.LayoutParams(0, -2, 1));
+        folderOptions.addView(count, new LinearLayout.LayoutParams(0, -2, 1));
         sortButton = button(SORT_LABELS[sort] + " ▾", false, this::chooseSort);
         sortButton.setContentDescription("Ordenar por " + SORT_LABELS[sort]);
-        options.addView(sortButton, dimensions(-2, 48));
+        folderOptions.addView(sortButton, dimensions(-2, 48));
         newFolder = button("+ Pasta", false, this::createFolder);
         newFolder.setContentDescription("Nova pasta");
         LinearLayout.LayoutParams buttonParams = dimensions(-2, 48);
         buttonParams.leftMargin = dp(6);
-        options.addView(newFolder, buttonParams);
-        add(controls, options, -1, -2, 8);
+        folderOptions.addView(newFolder, buttonParams);
+        add(controls, folderOptions, -1, -2, 8);
+
+        selectionOptions = column();
+        LinearLayout selectionHeader = row();
+        selectionCount = label("", 15, INK, true);
+        selectionHeader.addView(selectionCount, new LinearLayout.LayoutParams(0, -2, 1));
+        selectionHeader.addView(iconButton("close", "Limpar seleção", this::clearSelection), dimensions(48, 48));
+        selectionOptions.addView(selectionHeader, dimensions(-1, 48));
+        LinearLayout actions = row();
+        for (BatchAction action : BatchAction.values()) {
+            Button button = button(action.label, false, () -> applySelection(action));
+            selectionActions[action.ordinal()] = button;
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(48), 1);
+            if (action != BatchAction.COPY) {
+                params.leftMargin = dp(6);
+            }
+            actions.addView(button, params);
+        }
+        selectionOptions.addView(actions, dimensions(-1, 48));
+        add(controls, selectionOptions, -1, -2, 8);
 
         content = new FrameLayout(this);
         screen.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -380,7 +487,7 @@ public final class MainActivity extends Activity {
         if (request != PICK_FOLDER || result != RESULT_OK || data == null || data.getData() == null) {
             return;
         }
-        Uri selected = data.getData();
+        Uri chosenTree = data.getData();
         int flags = data.getFlags();
         try {
             if ((flags & Intent.FLAG_GRANT_READ_URI_PERMISSION) == 0) {
@@ -389,14 +496,14 @@ public final class MainActivity extends Activity {
             int mode = (flags & Intent.FLAG_GRANT_WRITE_URI_PERMISSION) != 0
                 ? Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                 : Intent.FLAG_GRANT_READ_URI_PERMISSION;
-            getContentResolver().takePersistableUriPermission(selected, mode);
+            getContentResolver().takePersistableUriPermission(chosenTree, mode);
         } catch (SecurityException failure) {
             toast("O Android não autorizou o acesso a essa pasta.");
             return;
         }
 
         Uri previous = tree;
-        tree = selected;
+        tree = chosenTree;
         writable = hasWriteGrant();
         preferences.edit().putString("folder", tree.toString()).apply();
         if (previous != null && !previous.equals(tree)) {
@@ -410,6 +517,7 @@ public final class MainActivity extends Activity {
         path.add(new Crumb(DocumentsContract.buildDocumentUriUsingTree(
             tree, DocumentsContract.getTreeDocumentId(tree)), "Pasta autorizada"));
         transfer = null;
+        selected.clear();
         query = "";
         render();
         load();
@@ -437,6 +545,7 @@ public final class MainActivity extends Activity {
     }
 
     private void changeFolder() {
+        selected.clear();
         hideKeyboard();
         search.clearFocus();
         loading = true;
@@ -498,6 +607,15 @@ public final class MainActivity extends Activity {
                     path.get(0).name = rootEntry.name;
                     current().name = folderEntry.name;
                     entries = result;
+                    if (!selected.isEmpty()) {
+                        LinkedHashSet<Uri> available = new LinkedHashSet<>();
+                        for (Documents.Entry entry : result) {
+                            if (!entry.folder()) {
+                                available.add(entry.uri);
+                            }
+                        }
+                        selected.retainAll(available);
+                    }
                     canCreate = writable && folderEntry.supports(Document.FLAG_DIR_SUPPORTS_CREATE);
                     loading = false;
                     refreshBreadcrumbs();
@@ -642,6 +760,10 @@ public final class MainActivity extends Activity {
         ArrayList<String> names = new ArrayList<>();
         ArrayList<Runnable> actions = new ArrayList<>();
         boolean normalFile = !entry.folder() && !entry.supports(Document.FLAG_VIRTUAL_DOCUMENT);
+        if (!entry.folder() && !working) {
+            names.add("Selecionar arquivos");
+            actions.add(() -> toggleSelection(entry));
+        }
         if (normalFile) {
             names.add("Compartilhar");
             actions.add(() -> share(entry));
@@ -673,8 +795,12 @@ public final class MainActivity extends Activity {
     }
 
     private void startTransfer(Documents.Entry entry, boolean move) {
-        transfer = new Transfer(entry.uri, current().uri, entry.name, move);
-        updateActions();
+        startTransfer(Collections.singletonList(entry), move);
+    }
+
+    private void startTransfer(List<Documents.Entry> entries, boolean move) {
+        transfer = new Transfer(entries, current().uri, move);
+        clearSelection();
         toast(move ? "Abra uma pasta de destino e toque em Mover aqui."
             : "Abra uma pasta de destino e toque em Colar.");
     }
@@ -685,12 +811,34 @@ public final class MainActivity extends Activity {
     }
 
     private void updateActions() {
+        boolean selecting = !selected.isEmpty();
+        folderOptions.setVisibility(selecting ? View.GONE : View.VISIBLE);
+        selectionOptions.setVisibility(selecting ? View.VISIBLE : View.GONE);
+        if (selecting) {
+            int size = selected.size();
+            selectionCount.setText(size == 1 ? "1 arquivo selecionado" : size + " arquivos selecionados");
+            List<Documents.Entry> items = selectedEntries();
+            for (BatchAction action : BatchAction.values()) {
+                Button button = selectionActions[action.ordinal()];
+                button.setEnabled(writable && !loading && !working && !loadFailed
+                    && items.size() == size && items.stream().allMatch(action::allows));
+                button.setAlpha(button.isEnabled() ? 1f : 0.48f);
+            }
+        }
+
         newFolder.setEnabled(canCreate && !working);
         newFolder.setAlpha(newFolder.isEnabled() ? 1f : 0.48f);
         transferBar.removeAllViews();
-        transferBar.setVisibility(transfer == null ? View.GONE : View.VISIBLE);
-        if (transfer != null) {
-            TextView name = label(transfer.name, 14, INK, true);
+        boolean showTransfer = transfer != null && !selecting;
+        transferBar.setVisibility(showTransfer || batch != null ? View.VISIBLE : View.GONE);
+        if (batch != null) {
+            TextView progress = label("Processando " + batch.total + " arquivos…", 14, INK, true);
+            progress.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            transferBar.addView(progress);
+        } else if (showTransfer) {
+            String description = transfer.sources.size() == 1 ? transfer.names.get(0)
+                : transfer.sources.size() + " arquivos";
+            TextView name = label(description, 14, INK, true);
             name.setSingleLine(true);
             name.setEllipsize(TextUtils.TruncateAt.END);
             transferBar.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
@@ -740,12 +888,138 @@ public final class MainActivity extends Activity {
         }
         Transfer pending = transfer;
         Uri destination = current().uri;
+        if (pending.sources.size() > 1) {
+            startBatch(pending.move ? BatchAction.MOVE : BatchAction.COPY, pending, destination);
+            return;
+        }
+        Uri source = pending.sources.get(0);
         if (pending.move) {
-            mutate(() -> documents.move(pending.source, pending.parent, destination),
+            mutate(() -> documents.move(source, pending.parent, destination),
                 "Arquivo movido.", "Não foi possível mover o arquivo. Confira a origem e o destino.", true);
         } else {
-            mutate(() -> documents.copy(documents.read(pending.source), destination), "Arquivo copiado.",
+            mutate(() -> documents.copy(documents.read(source), destination), "Arquivo copiado.",
                 "Não foi possível copiar o arquivo. Confira a origem e o destino.", true);
+        }
+    }
+
+    private void toggleSelection(Documents.Entry entry) {
+        if (working || entry.folder()) {
+            return;
+        }
+        hideKeyboard();
+        if (!selected.remove(entry.uri)) {
+            selected.add(entry.uri);
+        }
+        adapter.notifyDataSetChanged();
+        updateActions();
+    }
+
+    private void clearSelection() {
+        selected.clear();
+        adapter.notifyDataSetChanged();
+        updateActions();
+    }
+
+    private List<Documents.Entry> selectedEntries() {
+        ArrayList<Documents.Entry> items = new ArrayList<>();
+        for (Documents.Entry entry : entries) {
+            if (selected.contains(entry.uri)) {
+                items.add(entry);
+            }
+        }
+        return items;
+    }
+
+    private void applySelection(BatchAction action) {
+        List<Documents.Entry> items = selectedEntries();
+        if (working || loading || loadFailed || !writable || items.isEmpty()
+                || items.size() != selected.size() || !items.stream().allMatch(action::allows)) {
+            return;
+        }
+        if (action != BatchAction.DELETE) {
+            startTransfer(items, action == BatchAction.MOVE);
+            return;
+        }
+        if (items.size() == 1) {
+            confirmDelete(items.get(0));
+            return;
+        }
+
+        Transfer pending = new Transfer(items, current().uri, false);
+        new AlertDialog.Builder(this).setTitle("Excluir " + items.size() + " arquivos?")
+            .setMessage("Os arquivos selecionados serão excluídos permanentemente.")
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Excluir", (dialog, which) -> startBatch(action, pending, null))
+            .show();
+    }
+
+    private void startBatch(BatchAction action, Transfer pending, Uri destination) {
+        if (working) {
+            return;
+        }
+        BatchJob job = new BatchJob(pending.sources.size(), action);
+        job.listener = this::finishBatch;
+        batch = job;
+        working = true;
+        if (action != BatchAction.DELETE) {
+            transfer = null;
+        }
+        clearSelection();
+        Documents repository = documents;
+        Handler main = new Handler(Looper.getMainLooper());
+        io.execute(() -> {
+            ArrayList<String> failures = performBatch(repository, action, pending, destination);
+            main.post(() -> job.finish(failures));
+        });
+    }
+
+    private static ArrayList<String> performBatch(Documents repository, BatchAction action,
+            Transfer pending, Uri destination) {
+        ArrayList<String> failures = new ArrayList<>();
+        for (int index = 0; index < pending.sources.size(); index++) {
+            Uri source = pending.sources.get(index);
+            try {
+                Documents.Entry entry = repository.read(source);
+                if (!action.allows(entry)) {
+                    failures.add(pending.names.get(index) + " · operação indisponível");
+                    continue;
+                }
+                switch (action) {
+                    case COPY:
+                        repository.copy(entry, destination);
+                        break;
+                    case MOVE:
+                        repository.move(source, pending.parent, destination);
+                        break;
+                    case DELETE:
+                        repository.delete(source);
+                        break;
+                }
+            } catch (IOException | RuntimeException failure) {
+                Log.w("Pasta", "Batch file operation failed", failure);
+                String reason = failure instanceof Documents.MoveException
+                    || failure instanceof Documents.IncompleteCopyException
+                    ? failure.getMessage() : "não foi possível concluir";
+                failures.add(pending.names.get(index) + " · " + reason);
+            }
+        }
+        return failures;
+    }
+
+    private void finishBatch(BatchJob job) {
+        job.listener = null;
+        batch = null;
+        working = false;
+        load();
+        int completed = job.total - job.failures.size();
+        String summary = completed + " de " + job.total + " arquivos " + job.action.completed;
+        if (job.failures.isEmpty()) {
+            toast(summary + ".");
+        } else {
+            new AlertDialog.Builder(this).setTitle(summary)
+                .setMessage(TextUtils.join("\n\n", job.failures))
+                .setPositiveButton("OK", null)
+                .show();
         }
     }
 
@@ -892,15 +1166,41 @@ public final class MainActivity extends Activity {
             icon.setBackground(shape(folder ? PALE : image ? 0xFFE3F3EE : 0xFFEDF0FA, 12));
             title.setText(entry.name);
             description.setText(fileInfo(entry));
-            card.setContentDescription((folder ? "Abrir pasta " : "Abrir arquivo ") + entry.name);
+            boolean selecting = !selected.isEmpty();
+            boolean checked = selected.contains(entry.uri);
+            card.setBackground(clickable(checked ? PALE : WHITE, 16, INK));
+            card.setSelected(checked);
+            String description = folder ? "Abrir pasta " : "Abrir arquivo ";
+            if (selecting && !folder) {
+                description = checked ? "Desmarcar arquivo " : "Selecionar arquivo ";
+            }
+            card.setContentDescription(description + entry.name);
             card.setFocusable(true);
-            card.setOnClickListener(view -> open(entry));
+            card.setOnClickListener(view -> {
+                if (!selected.isEmpty() && !folder) {
+                    toggleSelection(entry);
+                } else {
+                    open(entry);
+                }
+            });
             card.setOnLongClickListener(view -> {
-                actions(entry);
+                if (!folder) {
+                    toggleSelection(entry);
+                } else if (selected.isEmpty()) {
+                    actions(entry);
+                }
                 return true;
             });
-            menu.setContentDescription("Opções de " + entry.name);
-            menu.setOnClickListener(view -> actions(entry));
+            menu.setVisibility(selecting && folder ? View.INVISIBLE : View.VISIBLE);
+            menu.setKind(selecting ? (checked ? "checked" : "unchecked") : "dots");
+            menu.setContentDescription(selecting ? description + entry.name : "Opções de " + entry.name);
+            menu.setOnClickListener(view -> {
+                if (!selected.isEmpty()) {
+                    toggleSelection(entry);
+                } else {
+                    actions(entry);
+                }
+            });
         }
     }
 

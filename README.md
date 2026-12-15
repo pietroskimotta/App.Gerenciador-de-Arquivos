@@ -14,6 +14,12 @@ Se o seletor do Android mostrar apenas **Recentes**, abra o menu de três pontos
 - Para copiar um arquivo, escolha **Copiar para outra pasta**, navegue até o destino dentro da pasta autorizada e toque em **Colar**.
 - Para mover um arquivo, escolha **Mover para outra pasta**, navegue até uma pasta diferente dentro da pasta autorizada e toque em **Mover aqui**. Se já houver um item com o mesmo nome no destino, escolha outra pasta ou renomeie um dos itens.
 
+### Seleção múltipla
+
+1. Pressione e segure um arquivo ou escolha **Selecionar arquivos** no menu de três pontos. Toque nos outros arquivos da mesma pasta para incluí-los na seleção.
+2. Toque em **Copiar** ou **Mover**, navegue até o destino e finalize com **Colar** ou **Mover aqui**. Para excluir os arquivos selecionados, toque em **Excluir** e confirme.
+3. Se algum arquivo não puder ser processado, o app mostra quantos foram concluídos e indica quais tiveram problemas.
+
 As operações disponíveis dependem das permissões oferecidas pelo Android e pelo provedor da pasta. É possível criar, renomear e excluir pastas quando o provedor permite. A cópia e a movimentação são para arquivos individuais.
 
 ## Abrir o código no Android Studio

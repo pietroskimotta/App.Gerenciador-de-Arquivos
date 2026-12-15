@@ -95,6 +95,14 @@ final class Glyph extends View {
                 canvas.drawLine(7, 7, 17, 17, paint);
                 canvas.drawLine(17, 7, 7, 17, paint);
                 break;
+            case "checked":
+            case "unchecked":
+                canvas.drawRoundRect(4, 4, 20, 20, 4, 4, paint);
+                if ("checked".equals(kind)) {
+                    canvas.drawLine(8, 12, 11, 15, paint);
+                    canvas.drawLine(11, 15, 16, 9, paint);
+                }
+                break;
             case "dots":
                 fill(color);
                 canvas.drawCircle(12, 5, 1.5f, paint);
