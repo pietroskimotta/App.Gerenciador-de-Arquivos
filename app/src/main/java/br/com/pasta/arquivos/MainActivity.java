@@ -98,6 +98,7 @@ public final class MainActivity extends Activity {
     private Button selectSearchResults;
     private Button selectResultsInSelection;
     private Button deselectResultsInSelection;
+    private LinearLayout searchSelectionCommands;
     private Button invertSelection;
     private final Button[] selectionActions = new Button[BatchAction.values().length];
     private FrameLayout content;
@@ -437,19 +438,20 @@ public final class MainActivity extends Activity {
         add(controls, folderOptions, -1, -2, 8);
 
         selectionOptions = column();
-        LinearLayout selectionHeader = row();
         selectionCount = label("", 15, INK, true);
-        selectionHeader.addView(selectionCount, new LinearLayout.LayoutParams(0, -2, 1));
+        selectionOptions.addView(selectionCount, dimensions(-1, -2));
         selectResultsInSelection = button("Selecionar resultados", false, this::selectSearchResults);
+        Button invertResults = button("Inverter resultados", false, this::invertSearchResults);
         deselectResultsInSelection = button("Desmarcar resultados", false, this::deselectSearchResults);
-        for (Button command : new Button[]{selectResultsInSelection, deselectResultsInSelection}) {
+        searchSelectionCommands = row();
+        for (Button command : new Button[]{selectResultsInSelection, invertResults, deselectResultsInSelection}) {
             command.setMinimumHeight(dp(48));
             padding(command, 6, 0, 6, 0);
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1.25f);
-            params.leftMargin = dp(6);
-            selectionHeader.addView(command, params);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
+            params.leftMargin = command == selectResultsInSelection ? 0 : dp(6);
+            searchSelectionCommands.addView(command, params);
         }
-        selectionOptions.addView(selectionHeader, dimensions(-1, -2));
+        add(selectionOptions, searchSelectionCommands, -1, -2, 6);
         selectAll = button("Selecionar todos", false, this::selectAllFiles);
         selectAll.setContentDescription("Selecionar todos os arquivos da pasta");
         invertSelection = button("Inverter seleção", false, this::invertSelection);
@@ -849,8 +851,7 @@ public final class MainActivity extends Activity {
             && visible.stream().anyMatch(entry -> !entry.folder());
         int resultsActionVisibility = canChangeSelection && hasSearchFiles ? View.VISIBLE : View.GONE;
         selectSearchResults.setVisibility(resultsActionVisibility);
-        selectResultsInSelection.setVisibility(resultsActionVisibility);
-        deselectResultsInSelection.setVisibility(resultsActionVisibility);
+        searchSelectionCommands.setVisibility(resultsActionVisibility);
         folderOptions.setVisibility(selecting ? View.GONE : View.VISIBLE);
         selectionOptions.setVisibility(selecting ? View.VISIBLE : View.GONE);
         if (selecting) {
@@ -981,6 +982,27 @@ public final class MainActivity extends Activity {
                 selected.remove(entry.uri);
             }
         }
+        adapter.notifyDataSetChanged();
+        updateActions();
+    }
+
+    private void invertSearchResults() {
+        if (loading || loadFailed || working) {
+            return;
+        }
+        hideKeyboard();
+        LinkedHashSet<Uri> inverted = new LinkedHashSet<>(selected);
+        for (Documents.Entry entry : visible) {
+            if (!entry.folder()) {
+                if (selected.contains(entry.uri)) {
+                    inverted.remove(entry.uri);
+                } else {
+                    inverted.add(entry.uri);
+                }
+            }
+        }
+        selected.clear();
+        selected.addAll(inverted);
         adapter.notifyDataSetChanged();
         updateActions();
     }
