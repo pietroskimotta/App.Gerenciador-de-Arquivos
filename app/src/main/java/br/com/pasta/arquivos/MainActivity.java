@@ -355,12 +355,15 @@ public final class MainActivity extends Activity {
             return;
         }
         Uri selected = data.getData();
-        int flags = data.getFlags() & GRANTS;
+        int flags = data.getFlags();
         try {
             if ((flags & Intent.FLAG_GRANT_READ_URI_PERMISSION) == 0) {
                 throw new SecurityException("Sem permissão de leitura");
             }
-            getContentResolver().takePersistableUriPermission(selected, flags);
+            int mode = (flags & Intent.FLAG_GRANT_WRITE_URI_PERMISSION) != 0
+                ? Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                : Intent.FLAG_GRANT_READ_URI_PERMISSION;
+            getContentResolver().takePersistableUriPermission(selected, mode);
         } catch (SecurityException failure) {
             toast("O Android não autorizou o acesso a essa pasta.");
             return;
