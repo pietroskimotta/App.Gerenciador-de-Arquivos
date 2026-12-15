@@ -97,6 +97,7 @@ public final class MainActivity extends Activity {
     private Button selectAll;
     private Button selectSearchResults;
     private Button selectResultsInSelection;
+    private Button deselectResultsInSelection;
     private Button invertSelection;
     private final Button[] selectionActions = new Button[BatchAction.values().length];
     private FrameLayout content;
@@ -322,7 +323,7 @@ public final class MainActivity extends Activity {
         padding(toolbar, 22, 0, 14, 0);
         Glyph logo = new Glyph(this, "folder", WHITE, ACCENT, 12, 22);
         toolbar.addView(logo, dimensions(38, 38));
-        TextView brand = label("Pasta", 22, INK, true);
+        TextView brand = label(getString(R.string.app_name), 22, INK, true);
         padding(brand, 10, 0, 0, 0);
         toolbar.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
         if (tree != null) {
@@ -440,9 +441,14 @@ public final class MainActivity extends Activity {
         selectionCount = label("", 15, INK, true);
         selectionHeader.addView(selectionCount, new LinearLayout.LayoutParams(0, -2, 1));
         selectResultsInSelection = button("Selecionar resultados", false, this::selectSearchResults);
-        selectResultsInSelection.setMinimumHeight(dp(48));
-        selectResultsInSelection.setMaxWidth(dp(150));
-        selectionHeader.addView(selectResultsInSelection, dimensions(-2, -2));
+        deselectResultsInSelection = button("Desmarcar resultados", false, this::deselectSearchResults);
+        for (Button command : new Button[]{selectResultsInSelection, deselectResultsInSelection}) {
+            command.setMinimumHeight(dp(48));
+            padding(command, 6, 0, 6, 0);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1.25f);
+            params.leftMargin = dp(6);
+            selectionHeader.addView(command, params);
+        }
         selectionOptions.addView(selectionHeader, dimensions(-1, -2));
         selectAll = button("Selecionar todos", false, this::selectAllFiles);
         selectAll.setContentDescription("Selecionar todos os arquivos da pasta");
@@ -844,9 +850,14 @@ public final class MainActivity extends Activity {
         int resultsActionVisibility = canChangeSelection && hasSearchFiles ? View.VISIBLE : View.GONE;
         selectSearchResults.setVisibility(resultsActionVisibility);
         selectResultsInSelection.setVisibility(resultsActionVisibility);
+        deselectResultsInSelection.setVisibility(resultsActionVisibility);
         folderOptions.setVisibility(selecting ? View.GONE : View.VISIBLE);
         selectionOptions.setVisibility(selecting ? View.VISIBLE : View.GONE);
         if (selecting) {
+            boolean hasSelectedResults = canChangeSelection
+                && visible.stream().anyMatch(entry -> !entry.folder() && selected.contains(entry.uri));
+            deselectResultsInSelection.setEnabled(hasSelectedResults);
+            deselectResultsInSelection.setAlpha(hasSelectedResults ? 1f : 0.48f);
             int size = selected.size();
             selectionCount.setText(size == 1 ? "1 arquivo selecionado" : size + " arquivos selecionados");
             selectAll.setEnabled(canChangeSelection
@@ -958,6 +969,20 @@ public final class MainActivity extends Activity {
         hideKeyboard();
         selected.clear();
         selectFiles(visible);
+    }
+
+    private void deselectSearchResults() {
+        if (loading || loadFailed || working) {
+            return;
+        }
+        hideKeyboard();
+        for (Documents.Entry entry : visible) {
+            if (!entry.folder()) {
+                selected.remove(entry.uri);
+            }
+        }
+        adapter.notifyDataSetChanged();
+        updateActions();
     }
 
     private void selectAllFiles() {

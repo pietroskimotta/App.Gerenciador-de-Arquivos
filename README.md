@@ -1,4 +1,4 @@
-# Pasta
+# PietroFiles
 
 Gerenciador de arquivos nativo para Android 7.0 ou mais recente, com interface em português.
 
@@ -18,7 +18,7 @@ Se o seletor do Android mostrar apenas **Recentes**, abra o menu de três pontos
 
 1. Pressione e segure um arquivo ou escolha **Selecionar arquivos** no menu de três pontos. Toque em outros arquivos para marcá-los.
 2. Use **Selecionar todos** para marcar os arquivos da pasta ou **Inverter seleção** para desmarcar os selecionados e marcar os demais. As duas ações incluem arquivos ocultados pela busca e deixam as subpastas de fora. **Desmarcar todos** limpa a seleção e mantém a busca atual.
-3. Com uma busca ativa, toque em **Selecionar resultados** para substituir a seleção pelos arquivos que correspondem à busca. As subpastas ficam de fora.
+3. Com uma busca ativa, toque em **Selecionar resultados** para substituir a seleção pelos arquivos que correspondem à busca. Use **Desmarcar resultados** para desmarcar os arquivos exibidos e manter a seleção dos arquivos ocultados pela busca.
 4. Toque em **Copiar** ou **Mover**, navegue até o destino e finalize com **Colar** ou **Mover aqui**. Para excluir os arquivos selecionados, toque em **Excluir** e confirme.
 5. Se algum arquivo não puder ser processado, o app mostra quantos foram concluídos e indica quais tiveram problemas.
 
@@ -26,7 +26,7 @@ As operações disponíveis dependem das permissões oferecidas pelo Android e p
 
 ## Abrir o código no Android Studio
 
-Descompacte o ZIP e abra a pasta `pasta` no Android Studio. O projeto usa Java 17, Android SDK 35 e o Gradle Wrapper. Selecione um dispositivo ou emulador e clique em **Run**.
+Descompacte o ZIP e abra a pasta `PietroFiles` no Android Studio. O projeto usa Java 17, Android SDK 35 e o Gradle Wrapper. Selecione um dispositivo ou emulador e clique em **Run**.
 
 Com as mesmas ferramentas configuradas, também é possível compilar no terminal:
 
