@@ -993,12 +993,16 @@ public final class MainActivity extends Activity {
     }
 
     private void invertSearchResults() {
+        invertFiles(visible);
+    }
+
+    private void invertFiles(List<Documents.Entry> items) {
         if (loading || loadFailed || working) {
             return;
         }
         hideKeyboard();
         LinkedHashSet<Uri> inverted = new LinkedHashSet<>(selected);
-        for (Documents.Entry entry : visible) {
+        for (Documents.Entry entry : items) {
             if (!entry.folder()) {
                 if (selected.contains(entry.uri)) {
                     inverted.remove(entry.uri);
@@ -1023,20 +1027,26 @@ public final class MainActivity extends Activity {
 
     private void showFileSelectionActions(Documents.Entry entry) {
         String extension = fileExtension(entry.name);
-        if (extension.isEmpty() || entries.stream().noneMatch(item ->
-                selected.contains(item.uri) && matchesExtension(item, extension))) {
+        if (extension.isEmpty()) {
             toggleSelection(entry);
             return;
         }
 
         hideKeyboard();
         String toggle = selected.contains(entry.uri) ? "Desmarcar arquivo" : "Selecionar arquivo";
+        boolean hasMatchingSelection = entries.stream().anyMatch(item ->
+            selected.contains(item.uri) && matchesExtension(item, extension));
+        String[] options = hasMatchingSelection
+            ? new String[]{toggle, "Desmarcar mesma extensão", "Inverter mesma extensão"}
+            : new String[]{toggle, "Inverter mesma extensão"};
         new AlertDialog.Builder(this).setTitle(entry.name)
-            .setItems(new String[]{toggle, "Desmarcar mesma extensão"}, (dialog, index) -> {
+            .setItems(options, (dialog, index) -> {
                 if (index == 0) {
                     toggleSelection(entry);
-                } else {
+                } else if (index == 1 && hasMatchingSelection) {
                     deselectMatchingExtension(extension);
+                } else {
+                    invertFiles(filesWithExtension(extension));
                 }
             })
             .setNegativeButton("Cancelar", null)
@@ -1065,11 +1075,14 @@ public final class MainActivity extends Activity {
             return;
         }
         hideKeyboard();
-        List<Documents.Entry> matches = entries.stream()
+        selected.clear();
+        selectFiles(filesWithExtension(extension));
+    }
+
+    private List<Documents.Entry> filesWithExtension(String extension) {
+        return entries.stream()
             .filter(entry -> matchesExtension(entry, extension))
             .collect(Collectors.toList());
-        selected.clear();
-        selectFiles(matches);
     }
 
     private void selectFiles(List<Documents.Entry> items) {
