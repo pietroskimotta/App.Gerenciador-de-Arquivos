@@ -55,6 +55,7 @@ import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 public final class MainActivity extends Activity {
     static final int BG = 0xFFF7F6FC;
@@ -797,6 +798,11 @@ public final class MainActivity extends Activity {
         if (!entry.folder() && !working) {
             names.add("Selecionar arquivos");
             actions.add(() -> toggleSelection(entry));
+            String extension = fileExtension(entry.name);
+            if (!extension.isEmpty()) {
+                names.add("Selecionar mesma extensão");
+                actions.add(() -> selectMatchingExtension(extension));
+            }
         }
         if (normalFile) {
             names.add("Compartilhar");
@@ -1015,6 +1021,18 @@ public final class MainActivity extends Activity {
         selectFiles(entries);
     }
 
+    private void selectMatchingExtension(String extension) {
+        if (loading || loadFailed || working) {
+            return;
+        }
+        hideKeyboard();
+        List<Documents.Entry> matches = entries.stream()
+            .filter(entry -> !entry.folder() && extension.equalsIgnoreCase(fileExtension(entry.name)))
+            .collect(Collectors.toList());
+        selected.clear();
+        selectFiles(matches);
+    }
+
     private void selectFiles(List<Documents.Entry> items) {
         for (Documents.Entry entry : items) {
             if (!entry.folder()) {
@@ -1224,15 +1242,18 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private static String fileExtension(String name) {
+        int dot = name.lastIndexOf('.');
+        return dot > 0 && dot < name.length() - 1 ? name.substring(dot + 1) : "";
+    }
+
     private String fileInfo(Documents.Entry entry) {
         if (entry.folder()) {
             return "Pasta";
         }
-        String type = "Arquivo";
-        int dot = entry.name.lastIndexOf('.');
-        if (dot > 0 && dot < entry.name.length() - 1 && entry.name.length() - dot <= 8) {
-            type = entry.name.substring(dot + 1).toUpperCase(PORTUGUESE);
-        }
+        String extension = fileExtension(entry.name);
+        String type = !extension.isEmpty() && extension.length() <= 7
+            ? extension.toUpperCase(PORTUGUESE) : "Arquivo";
         if (entry.size >= 0) {
             return type + "  ·  " + android.text.format.Formatter.formatShortFileSize(this, entry.size);
         }

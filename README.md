@@ -16,7 +16,7 @@ Se o seletor do Android mostrar apenas **Recentes**, abra o menu de três pontos
 
 ### Seleção múltipla
 
-1. Pressione e segure um arquivo ou escolha **Selecionar arquivos** no menu de três pontos. Toque em outros arquivos para marcá-los.
+1. Pressione e segure um arquivo ou escolha **Selecionar arquivos** no menu de três pontos. Toque em outros arquivos para marcá-los. No menu de um arquivo com extensão, **Selecionar mesma extensão** marca os arquivos da pasta com a mesma extensão final, inclusive os ocultados pela busca. Por exemplo, `.TXT` e `.txt` são equivalentes.
 2. Use **Selecionar todos** para marcar os arquivos da pasta ou **Inverter seleção** para desmarcar os selecionados e marcar os demais. As duas ações incluem arquivos ocultados pela busca e deixam as subpastas de fora. **Desmarcar todos** limpa a seleção e mantém a busca atual.
 3. Com uma busca ativa, toque em **Selecionar resultados** para substituir a seleção pelos arquivos que correspondem à busca. Use **Desmarcar resultados** para desmarcar os arquivos exibidos ou **Inverter resultados** para desmarcar os exibidos que estão selecionados e marcar os demais resultados. As duas ações preservam a seleção dos arquivos ocultados pela busca.
 4. Toque em **Copiar** ou **Mover**, navegue até o destino e finalize com **Colar** ou **Mover aqui**. Para excluir os arquivos selecionados, toque em **Excluir** e confirme.
