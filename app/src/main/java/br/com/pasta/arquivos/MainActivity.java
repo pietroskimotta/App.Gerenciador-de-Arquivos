@@ -1021,13 +1021,52 @@ public final class MainActivity extends Activity {
         selectFiles(entries);
     }
 
+    private void showFileSelectionActions(Documents.Entry entry) {
+        String extension = fileExtension(entry.name);
+        if (extension.isEmpty() || entries.stream().noneMatch(item ->
+                selected.contains(item.uri) && matchesExtension(item, extension))) {
+            toggleSelection(entry);
+            return;
+        }
+
+        hideKeyboard();
+        String toggle = selected.contains(entry.uri) ? "Desmarcar arquivo" : "Selecionar arquivo";
+        new AlertDialog.Builder(this).setTitle(entry.name)
+            .setItems(new String[]{toggle, "Desmarcar mesma extensão"}, (dialog, index) -> {
+                if (index == 0) {
+                    toggleSelection(entry);
+                } else {
+                    deselectMatchingExtension(extension);
+                }
+            })
+            .setNegativeButton("Cancelar", null)
+            .show();
+    }
+
+    private void deselectMatchingExtension(String extension) {
+        if (loading || loadFailed || working) {
+            return;
+        }
+        for (Documents.Entry entry : entries) {
+            if (matchesExtension(entry, extension)) {
+                selected.remove(entry.uri);
+            }
+        }
+        adapter.notifyDataSetChanged();
+        updateActions();
+    }
+
+    private static boolean matchesExtension(Documents.Entry entry, String extension) {
+        return !entry.folder() && extension.equalsIgnoreCase(fileExtension(entry.name));
+    }
+
     private void selectMatchingExtension(String extension) {
         if (loading || loadFailed || working) {
             return;
         }
         hideKeyboard();
         List<Documents.Entry> matches = entries.stream()
-            .filter(entry -> !entry.folder() && extension.equalsIgnoreCase(fileExtension(entry.name)))
+            .filter(entry -> matchesExtension(entry, extension))
             .collect(Collectors.toList());
         selected.clear();
         selectFiles(matches);
@@ -1333,7 +1372,9 @@ public final class MainActivity extends Activity {
                 }
             });
             card.setOnLongClickListener(view -> {
-                if (!folder) {
+                if (!folder && !selected.isEmpty() && !working) {
+                    showFileSelectionActions(entry);
+                } else if (!folder) {
                     toggleSelection(entry);
                 } else if (selected.isEmpty()) {
                     actions(entry);
