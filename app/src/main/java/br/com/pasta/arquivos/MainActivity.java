@@ -94,6 +94,7 @@ public final class MainActivity extends Activity {
     private LinearLayout folderOptions;
     private LinearLayout selectionOptions;
     private TextView selectionCount;
+    private Button selectAll;
     private final Button[] selectionActions = new Button[BatchAction.values().length];
     private FrameLayout content;
     private ListView list;
@@ -429,8 +430,13 @@ public final class MainActivity extends Activity {
         LinearLayout selectionHeader = row();
         selectionCount = label("", 15, INK, true);
         selectionHeader.addView(selectionCount, new LinearLayout.LayoutParams(0, -2, 1));
+        selectAll = button("Selecionar todos", false, this::selectAllFiles);
+        selectAll.setContentDescription("Selecionar todos os arquivos da pasta");
+        selectAll.setMinimumHeight(dp(48));
+        selectAll.setMaxWidth(dp(150));
+        selectionHeader.addView(selectAll, dimensions(-2, -2));
         selectionHeader.addView(iconButton("close", "Limpar seleção", this::clearSelection), dimensions(48, 48));
-        selectionOptions.addView(selectionHeader, dimensions(-1, 48));
+        selectionOptions.addView(selectionHeader, dimensions(-1, -2));
         LinearLayout actions = row();
         for (BatchAction action : BatchAction.values()) {
             Button button = button(action.label, false, () -> applySelection(action));
@@ -817,6 +823,9 @@ public final class MainActivity extends Activity {
         if (selecting) {
             int size = selected.size();
             selectionCount.setText(size == 1 ? "1 arquivo selecionado" : size + " arquivos selecionados");
+            selectAll.setEnabled(!loading && !loadFailed && !working
+                && entries.stream().anyMatch(entry -> !entry.folder() && !selected.contains(entry.uri)));
+            selectAll.setAlpha(selectAll.isEnabled() ? 1f : 0.48f);
             List<Documents.Entry> items = selectedEntries();
             for (BatchAction action : BatchAction.values()) {
                 Button button = selectionActions[action.ordinal()];
@@ -909,6 +918,20 @@ public final class MainActivity extends Activity {
         hideKeyboard();
         if (!selected.remove(entry.uri)) {
             selected.add(entry.uri);
+        }
+        adapter.notifyDataSetChanged();
+        updateActions();
+    }
+
+    private void selectAllFiles() {
+        if (loading || loadFailed || working) {
+            return;
+        }
+        hideKeyboard();
+        for (Documents.Entry entry : entries) {
+            if (!entry.folder()) {
+                selected.add(entry.uri);
+            }
         }
         adapter.notifyDataSetChanged();
         updateActions();
