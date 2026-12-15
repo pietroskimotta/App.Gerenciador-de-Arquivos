@@ -6,6 +6,8 @@ Gerenciador de arquivos nativo para Android 7.0 ou mais recente, com interface e
 
 Abra o app, toque em **Escolher pasta** e confirme o acesso no seletor do Android. Para selecionar outra pasta, use o ícone no canto superior direito.
 
+Se o seletor do Android mostrar apenas **Recentes**, abra o menu de três pontos, toque em **Mostrar armazenamento interno** e escolha o dispositivo no menu lateral.
+
 - Toque em uma subpasta para navegar. Use o caminho na parte superior ou o botão Voltar para subir um nível.
 - Busque por nome na pasta atual ou ordene por nome, data de modificação ou tamanho.
 - Toque em um arquivo para abri-lo com um app compatível. Use o menu de três pontos para compartilhar, renomear, excluir ou copiar.
