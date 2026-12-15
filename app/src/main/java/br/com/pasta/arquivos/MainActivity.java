@@ -95,6 +95,8 @@ public final class MainActivity extends Activity {
     private LinearLayout selectionOptions;
     private TextView selectionCount;
     private Button selectAll;
+    private Button selectSearchResults;
+    private Button selectResultsInSelection;
     private Button invertSelection;
     private final Button[] selectionActions = new Button[BatchAction.values().length];
     private FrameLayout content;
@@ -417,6 +419,12 @@ public final class MainActivity extends Activity {
         folderOptions = row();
         count = label("", 13, MUTED, true);
         folderOptions.addView(count, new LinearLayout.LayoutParams(0, -2, 1));
+        selectSearchResults = button("Selecionar resultados", false, this::selectSearchResults);
+        selectSearchResults.setMinimumHeight(dp(48));
+        padding(selectSearchResults, 6, 0, 6, 0);
+        LinearLayout.LayoutParams resultsParams = new LinearLayout.LayoutParams(0, -2, 3);
+        resultsParams.rightMargin = dp(6);
+        folderOptions.addView(selectSearchResults, resultsParams);
         sortButton = button(SORT_LABELS[sort] + " ▾", false, this::chooseSort);
         sortButton.setContentDescription("Ordenar por " + SORT_LABELS[sort]);
         folderOptions.addView(sortButton, dimensions(-2, 48));
@@ -428,8 +436,14 @@ public final class MainActivity extends Activity {
         add(controls, folderOptions, -1, -2, 8);
 
         selectionOptions = column();
+        LinearLayout selectionHeader = row();
         selectionCount = label("", 15, INK, true);
-        selectionOptions.addView(selectionCount, dimensions(-1, -2));
+        selectionHeader.addView(selectionCount, new LinearLayout.LayoutParams(0, -2, 1));
+        selectResultsInSelection = button("Selecionar resultados", false, this::selectSearchResults);
+        selectResultsInSelection.setMinimumHeight(dp(48));
+        selectResultsInSelection.setMaxWidth(dp(150));
+        selectionHeader.addView(selectResultsInSelection, dimensions(-2, -2));
+        selectionOptions.addView(selectionHeader, dimensions(-1, -2));
         selectAll = button("Selecionar todos", false, this::selectAllFiles);
         selectAll.setContentDescription("Selecionar todos os arquivos da pasta");
         invertSelection = button("Inverter seleção", false, this::invertSelection);
@@ -632,7 +646,6 @@ public final class MainActivity extends Activity {
                     loading = false;
                     refreshBreadcrumbs();
                     showEntries();
-                    updateActions();
                 });
             } catch (IOException | RuntimeException failure) {
                 Log.w("Pasta", "Could not list folder", failure);
@@ -700,6 +713,7 @@ public final class MainActivity extends Activity {
             clearMessage();
             list.setVisibility(View.VISIBLE);
         }
+        updateActions();
     }
 
     private String normalized(String value) {
@@ -824,12 +838,17 @@ public final class MainActivity extends Activity {
 
     private void updateActions() {
         boolean selecting = !selected.isEmpty();
+        boolean canChangeSelection = !loading && !loadFailed && !working;
+        boolean hasSearchFiles = !normalized(query.trim()).isEmpty()
+            && visible.stream().anyMatch(entry -> !entry.folder());
+        int resultsActionVisibility = canChangeSelection && hasSearchFiles ? View.VISIBLE : View.GONE;
+        selectSearchResults.setVisibility(resultsActionVisibility);
+        selectResultsInSelection.setVisibility(resultsActionVisibility);
         folderOptions.setVisibility(selecting ? View.GONE : View.VISIBLE);
         selectionOptions.setVisibility(selecting ? View.VISIBLE : View.GONE);
         if (selecting) {
             int size = selected.size();
             selectionCount.setText(size == 1 ? "1 arquivo selecionado" : size + " arquivos selecionados");
-            boolean canChangeSelection = !loading && !loadFailed && !working;
             selectAll.setEnabled(canChangeSelection
                 && entries.stream().anyMatch(entry -> !entry.folder() && !selected.contains(entry.uri)));
             selectAll.setAlpha(selectAll.isEnabled() ? 1f : 0.48f);
@@ -932,12 +951,25 @@ public final class MainActivity extends Activity {
         updateActions();
     }
 
+    private void selectSearchResults() {
+        if (loading || loadFailed || working) {
+            return;
+        }
+        hideKeyboard();
+        selected.clear();
+        selectFiles(visible);
+    }
+
     private void selectAllFiles() {
         if (loading || loadFailed || working) {
             return;
         }
         hideKeyboard();
-        for (Documents.Entry entry : entries) {
+        selectFiles(entries);
+    }
+
+    private void selectFiles(List<Documents.Entry> items) {
+        for (Documents.Entry entry : items) {
             if (!entry.folder()) {
                 selected.add(entry.uri);
             }
