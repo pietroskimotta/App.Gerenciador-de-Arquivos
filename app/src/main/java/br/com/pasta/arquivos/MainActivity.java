@@ -432,10 +432,14 @@ public final class MainActivity extends Activity {
         selectionHeader.addView(selectionCount, new LinearLayout.LayoutParams(0, -2, 1));
         selectAll = button("Selecionar todos", false, this::selectAllFiles);
         selectAll.setContentDescription("Selecionar todos os arquivos da pasta");
-        selectAll.setMinimumHeight(dp(48));
-        selectAll.setMaxWidth(dp(150));
-        selectionHeader.addView(selectAll, dimensions(-2, -2));
-        selectionHeader.addView(iconButton("close", "Limpar seleção", this::clearSelection), dimensions(48, 48));
+        Button deselectAll = button("Desmarcar todos", false, this::clearSelection);
+        for (Button command : new Button[]{selectAll, deselectAll}) {
+            command.setMinimumHeight(dp(48));
+            padding(command, 6, 0, 6, 0);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1.25f);
+            params.leftMargin = dp(6);
+            selectionHeader.addView(command, params);
+        }
         selectionOptions.addView(selectionHeader, dimensions(-1, -2));
         LinearLayout actions = row();
         for (BatchAction action : BatchAction.values()) {
