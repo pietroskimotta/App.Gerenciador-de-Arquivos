@@ -1,0 +1,944 @@
+package br.com.pasta.arquivos;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.UriPermission;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.provider.DocumentsContract;
+import android.provider.DocumentsContract.Document;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextUtils;
+import android.text.TextWatcher;
+import android.util.Log;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.BaseAdapter;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.LinearLayout;
+import android.widget.ListView;
+import android.widget.ProgressBar;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.io.IOException;
+import java.text.Collator;
+import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public final class MainActivity extends Activity {
+    static final int BG = 0xFFF7F6FC;
+    static final int INK = 0xFF221D3B;
+    static final int MUTED = 0xFF655F7A;
+    static final int ACCENT = 0xFF5141AD;
+    static final int PALE = 0xFFEAE4FF;
+    static final int WHITE = Color.WHITE;
+    private static final int PICK_FOLDER = 41;
+    private static final int GRANTS = Intent.FLAG_GRANT_READ_URI_PERMISSION
+        | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+    private static final Locale PORTUGUESE = new Locale("pt", "BR");
+    private static final String[] SORT_LABELS = {"Nome", "Mais recentes", "Maior tamanho"};
+
+    private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private final ArrayList<Crumb> path = new ArrayList<>();
+    private final ArrayList<Documents.Entry> visible = new ArrayList<>();
+    private List<Documents.Entry> entries = new ArrayList<>();
+    private Documents documents;
+    private SharedPreferences preferences;
+    private Uri tree;
+    private Documents.Entry copySource;
+    private String query = "";
+    private int sort;
+    private int listingVersion;
+    private boolean loading;
+    private boolean loadFailed;
+    private boolean working;
+    private boolean closed;
+    private boolean canCreate;
+    private boolean writable;
+
+    private LinearLayout screen;
+    private LinearLayout copyBar;
+    private FrameLayout content;
+    private ListView list;
+    private FileAdapter adapter;
+    private TextView count;
+    private TextView currentTitle;
+    private Button newFolder;
+    private Button sortButton;
+    private EditText search;
+    private HorizontalScrollView breadcrumbScroll;
+    private LinearLayout breadcrumbs;
+
+    private static final class Crumb {
+        final Uri uri;
+        String name;
+
+        Crumb(Uri uri, String name) {
+            this.uri = uri;
+            this.name = name;
+        }
+    }
+
+    @Override
+    public void onCreate(Bundle state) {
+        super.onCreate(state);
+        documents = new Documents(getContentResolver());
+        preferences = getSharedPreferences("pasta", MODE_PRIVATE);
+        sort = preferences.getInt("sort", 0);
+        String savedTree = preferences.getString("folder", null);
+        if (savedTree != null) {
+            tree = Uri.parse(savedTree);
+            writable = hasWriteGrant();
+            path.add(new Crumb(DocumentsContract.buildDocumentUriUsingTree(
+                tree, DocumentsContract.getTreeDocumentId(tree)), "Pasta autorizada"));
+            if (state != null && savedTree.equals(state.getString("tree"))) {
+                ArrayList<String> uris = state.getStringArrayList("path");
+                ArrayList<String> names = state.getStringArrayList("names");
+                if (uris != null && names != null && uris.size() == names.size()) {
+                    for (int index = 1; index < uris.size(); index++) {
+                        path.add(new Crumb(Uri.parse(uris.get(index)), names.get(index)));
+                    }
+                }
+                query = state.getString("query", "");
+            }
+        }
+        render();
+        if (tree != null) {
+            load();
+        }
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        if (tree == null) {
+            return;
+        }
+        ArrayList<String> uris = new ArrayList<>();
+        ArrayList<String> names = new ArrayList<>();
+        for (Crumb crumb : path) {
+            uris.add(crumb.uri.toString());
+            names.add(crumb.name);
+        }
+        state.putString("tree", tree.toString());
+        state.putString("query", query);
+        state.putStringArrayList("path", uris);
+        state.putStringArrayList("names", names);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (tree != null && !loading && !working) {
+            writable = hasWriteGrant();
+            load();
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        closed = true;
+        io.shutdown();
+        super.onDestroy();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (path.size() > 1) {
+            goTo(path.size() - 2);
+        } else {
+            super.onBackPressed();
+        }
+    }
+
+    private void render() {
+        screen = column();
+        screen.setBackgroundColor(BG);
+        screen.setFocusableInTouchMode(true);
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false);
+            screen.setOnApplyWindowInsetsListener((view, insets) -> {
+                android.graphics.Insets bars = insets.getInsets(
+                    WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                android.graphics.Insets keyboard = insets.getInsets(WindowInsets.Type.ime());
+                view.setPadding(bars.left, bars.top, bars.right, Math.max(bars.bottom, keyboard.bottom));
+                WindowInsetsController controller = view.getWindowInsetsController();
+                if (controller != null) {
+                    int lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                        | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                    controller.setSystemBarsAppearance(lightBars, lightBars);
+                }
+                return WindowInsets.CONSUMED;
+            });
+        }
+        setContentView(screen);
+        screen.requestFocus();
+
+        LinearLayout toolbar = row();
+        padding(toolbar, 22, 0, 14, 0);
+        Glyph logo = new Glyph(this, "folder", WHITE, ACCENT, 12, 22);
+        toolbar.addView(logo, dimensions(38, 38));
+        TextView brand = label("Pasta", 22, INK, true);
+        padding(brand, 10, 0, 0, 0);
+        toolbar.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
+        if (tree != null) {
+            Glyph change = iconButton("connect", "Escolher outra pasta", this::chooseFolder);
+            toolbar.addView(change, dimensions(48, 48));
+        }
+        screen.addView(toolbar, dimensions(-1, 64));
+
+        if (tree == null) {
+            renderWelcome();
+        } else {
+            renderBrowser();
+        }
+    }
+
+    private void renderWelcome() {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setVerticalScrollBarEnabled(false);
+        LinearLayout page = column();
+        padding(page, 22, 14, 22, 24);
+        scroll.addView(page, new ScrollView.LayoutParams(-1, -2));
+        screen.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        LinearLayout card = column();
+        padding(card, 22, 8, 22, 26);
+        card.setBackground(shape(PALE, 30));
+        card.addView(new Glyph(this, "hero", ACCENT, Color.TRANSPARENT, 0, 0), dimensions(-1, 202));
+        TextView title = label("Seus arquivos", 35, INK, true);
+        title.setLetterSpacing(-0.045f);
+        card.addView(title);
+        TextView description = label("Escolha uma pasta para abrir, buscar e organizar seus arquivos.", 16, MUTED, false);
+        description.setLineSpacing(dp(3), 1);
+        add(card, description, -1, -2, 8);
+        Button connect = button("Escolher pasta", true, this::chooseFolder);
+        add(card, connect, -1, 54, 22);
+        page.addView(card, dimensions(-1, -2));
+
+        LinearLayout permission = row();
+        padding(permission, 8, 0, 8, 0);
+        permission.addView(new Glyph(this, "lock", ACCENT, PALE, 12, 19), dimensions(38, 38));
+        TextView note = label("O Android dá acesso à pasta que você escolher e às subpastas dela.", 14, MUTED, false);
+        padding(note, 12, 0, 0, 0);
+        permission.addView(note, new LinearLayout.LayoutParams(0, -2, 1));
+        add(page, permission, -1, -2, 20);
+    }
+
+    private void renderBrowser() {
+        LinearLayout controls = column();
+        padding(controls, 20, 6, 20, 0);
+        screen.addView(controls);
+        breadcrumbScroll = new HorizontalScrollView(this);
+        breadcrumbScroll.setHorizontalScrollBarEnabled(false);
+        breadcrumbs = row();
+        breadcrumbScroll.addView(breadcrumbs);
+        controls.addView(breadcrumbScroll, dimensions(-1, 44));
+        currentTitle = label("", 33, INK, true);
+        currentTitle.setLetterSpacing(-0.04f);
+        currentTitle.setMaxLines(2);
+        currentTitle.setEllipsize(TextUtils.TruncateAt.END);
+        controls.addView(currentTitle);
+
+        LinearLayout searchBox = row();
+        padding(searchBox, 10, 0, 4, 0);
+        searchBox.setBackground(shape(WHITE, 16));
+        searchBox.addView(new Glyph(this, "search", ACCENT, Color.TRANSPARENT, 0, 21), dimensions(28, 48));
+        search = new EditText(this);
+        search.setSingleLine(true);
+        search.setTextSize(15);
+        search.setTextColor(INK);
+        search.setHintTextColor(MUTED);
+        search.setHint("Buscar nesta pasta");
+        search.setInputType(InputType.TYPE_CLASS_TEXT);
+        search.setBackgroundColor(Color.TRANSPARENT);
+        padding(search, 5, 0, 0, 0);
+        searchBox.addView(search, new LinearLayout.LayoutParams(0, -1, 1));
+        Glyph clear = iconButton("close", "Limpar busca", () -> search.setText(""));
+        searchBox.addView(clear, dimensions(46, 48));
+        search.setText(query);
+        clear.setVisibility(query.isEmpty() ? View.INVISIBLE : View.VISIBLE);
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
+                query = value.toString();
+                clear.setVisibility(query.isEmpty() ? View.INVISIBLE : View.VISIBLE);
+                if (!loading && !loadFailed) {
+                    showEntries();
+                }
+            }
+            @Override public void afterTextChanged(Editable value) {}
+        });
+        add(controls, searchBox, -1, 52, 14);
+
+        LinearLayout options = row();
+        count = label("", 13, MUTED, true);
+        options.addView(count, new LinearLayout.LayoutParams(0, -2, 1));
+        sortButton = button(SORT_LABELS[sort] + " ▾", false, this::chooseSort);
+        sortButton.setContentDescription("Ordenar por " + SORT_LABELS[sort]);
+        options.addView(sortButton, dimensions(-2, 48));
+        newFolder = button("+ Pasta", false, this::createFolder);
+        newFolder.setContentDescription("Nova pasta");
+        LinearLayout.LayoutParams buttonParams = dimensions(-2, 48);
+        buttonParams.leftMargin = dp(6);
+        options.addView(newFolder, buttonParams);
+        add(controls, options, -1, -2, 8);
+
+        content = new FrameLayout(this);
+        screen.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
+        list = new ListView(this);
+        list.setDivider(null);
+        list.setClipToPadding(false);
+        list.setSelector(android.R.color.transparent);
+        padding(list, 20, 0, 20, 12);
+        adapter = new FileAdapter();
+        list.setAdapter(adapter);
+        content.addView(list, new FrameLayout.LayoutParams(-1, -1));
+
+        copyBar = row();
+        padding(copyBar, 12, 2, 5, 2);
+        copyBar.setBackground(shape(PALE, 16));
+        LinearLayout.LayoutParams footer = dimensions(-1, 54);
+        footer.setMargins(dp(20), dp(4), dp(20), dp(10));
+        screen.addView(copyBar, footer);
+        updateActions();
+        refreshBreadcrumbs();
+    }
+
+    private void chooseFolder() {
+        if (working) {
+            toast("Aguarde a operação em andamento.");
+            return;
+        }
+        hideKeyboard();
+        Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        picker.addFlags(GRANTS | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+            | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
+        try {
+            startActivityForResult(picker, PICK_FOLDER);
+        } catch (ActivityNotFoundException failure) {
+            toast("O seletor de pastas não está disponível neste Android.");
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != PICK_FOLDER || result != RESULT_OK || data == null || data.getData() == null) {
+            return;
+        }
+        Uri selected = data.getData();
+        int flags = data.getFlags() & GRANTS;
+        try {
+            if ((flags & Intent.FLAG_GRANT_READ_URI_PERMISSION) == 0) {
+                throw new SecurityException("Sem permissão de leitura");
+            }
+            getContentResolver().takePersistableUriPermission(selected, flags);
+        } catch (SecurityException failure) {
+            toast("O Android não autorizou o acesso a essa pasta.");
+            return;
+        }
+
+        Uri previous = tree;
+        tree = selected;
+        writable = hasWriteGrant();
+        preferences.edit().putString("folder", tree.toString()).apply();
+        if (previous != null && !previous.equals(tree)) {
+            try {
+                getContentResolver().releasePersistableUriPermission(previous, GRANTS);
+            } catch (SecurityException ignored) {
+                // Android can revoke a previously saved permission independently.
+            }
+        }
+        path.clear();
+        path.add(new Crumb(DocumentsContract.buildDocumentUriUsingTree(
+            tree, DocumentsContract.getTreeDocumentId(tree)), "Pasta autorizada"));
+        copySource = null;
+        query = "";
+        render();
+        load();
+    }
+
+    private boolean hasWriteGrant() {
+        for (UriPermission grant : getContentResolver().getPersistedUriPermissions()) {
+            if (grant.isWritePermission() && grant.getUri().equals(tree)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private Crumb current() {
+        return path.get(path.size() - 1);
+    }
+
+    private void goTo(int index) {
+        if (index >= path.size() - 1) {
+            return;
+        }
+        path.subList(index + 1, path.size()).clear();
+        changeFolder();
+    }
+
+    private void changeFolder() {
+        hideKeyboard();
+        search.clearFocus();
+        loading = true;
+        search.setText("");
+        refreshBreadcrumbs();
+        load();
+    }
+
+    private void refreshBreadcrumbs() {
+        currentTitle.setText(current().name);
+        breadcrumbs.removeAllViews();
+        for (int index = 0; index < path.size(); index++) {
+            int position = index;
+            boolean selected = index == path.size() - 1;
+            String name = path.get(index).name;
+            if (index > 0) {
+                TextView divider = label("›", 16, MUTED, false);
+                padding(divider, 4, 0, 4, 0);
+                breadcrumbs.addView(divider);
+            }
+            if (selected) {
+                TextView active = label(name, 13, ACCENT, true);
+                active.setSingleLine(true);
+                active.setMaxWidth(dp(190));
+                active.setEllipsize(TextUtils.TruncateAt.END);
+                padding(active, 8, 0, 0, 0);
+                breadcrumbs.addView(active);
+            } else {
+                Button crumb = button(name, false, () -> goTo(position));
+                crumb.setSingleLine(true);
+                crumb.setEllipsize(TextUtils.TruncateAt.END);
+                crumb.setMaxWidth(dp(165));
+                breadcrumbs.addView(crumb, dimensions(-2, 44));
+            }
+        }
+        breadcrumbScroll.post(() -> breadcrumbScroll.fullScroll(View.FOCUS_RIGHT));
+    }
+
+    private void load() {
+        int version = ++listingVersion;
+        Uri folder = current().uri;
+        Uri root = path.get(0).uri;
+        loading = true;
+        loadFailed = false;
+        canCreate = false;
+        count.setText("Carregando…");
+        updateActions();
+        setMessage("", "", true);
+
+        io.execute(() -> {
+            try {
+                Documents.Entry rootEntry = documents.read(root);
+                Documents.Entry folderEntry = folder.equals(root) ? rootEntry : documents.read(folder);
+                List<Documents.Entry> result = documents.children(folder);
+                runOnUiThread(() -> {
+                    if (closed || version != listingVersion) {
+                        return;
+                    }
+                    path.get(0).name = rootEntry.name;
+                    current().name = folderEntry.name;
+                    entries = result;
+                    canCreate = writable && folderEntry.supports(Document.FLAG_DIR_SUPPORTS_CREATE);
+                    loading = false;
+                    refreshBreadcrumbs();
+                    showEntries();
+                    updateActions();
+                });
+            } catch (IOException | RuntimeException failure) {
+                Log.w("Pasta", "Could not list folder", failure);
+                runOnUiThread(() -> {
+                    if (closed || version != listingVersion) {
+                        return;
+                    }
+                    loading = false;
+                    loadFailed = true;
+                    count.setText("Pasta indisponível");
+                    updateActions();
+                    setMessage("Não foi possível abrir a pasta",
+                        "Tente novamente ou escolha outra pasta.", false);
+                });
+            }
+        });
+    }
+
+    private void chooseSort() {
+        new AlertDialog.Builder(this)
+            .setTitle("Ordenar por")
+            .setSingleChoiceItems(SORT_LABELS, sort, (dialog, which) -> {
+                sort = which;
+                preferences.edit().putInt("sort", sort).apply();
+                sortButton.setText(SORT_LABELS[sort] + " ▾");
+                sortButton.setContentDescription("Ordenar por " + SORT_LABELS[sort]);
+                if (!loading && !loadFailed) {
+                    showEntries();
+                }
+                dialog.dismiss();
+            })
+            .setNegativeButton("Cancelar", null)
+            .show();
+    }
+
+    private void showEntries() {
+        visible.clear();
+        String term = normalized(query.trim());
+        for (Documents.Entry entry : entries) {
+            if (term.isEmpty() || normalized(entry.name).contains(term)) {
+                visible.add(entry);
+            }
+        }
+
+        Collator collator = Collator.getInstance(PORTUGUESE);
+        collator.setStrength(Collator.PRIMARY);
+        Comparator<Documents.Entry> byName = (first, second) -> collator.compare(first.name, second.name);
+        Comparator<Documents.Entry> order = Comparator.comparing(entry -> !entry.folder());
+        if (sort == 1) {
+            order = order.thenComparing(Comparator.comparingLong((Documents.Entry e) -> e.modified).reversed());
+        } else if (sort == 2) {
+            order = order.thenComparing(Comparator.comparingLong((Documents.Entry e) -> e.size).reversed());
+        }
+        visible.sort(order.thenComparing(byName));
+        adapter.notifyDataSetChanged();
+        int size = visible.size();
+        count.setText(size == 1 ? "1 item" : size + " itens");
+        if (size == 0) {
+            if (term.isEmpty()) {
+                setMessage("Pasta vazia", "Os arquivos e subpastas aparecerão aqui.", false);
+            } else {
+                setMessage("Nenhum resultado", "Experimente outro nome.", false);
+            }
+        } else {
+            clearMessage();
+            list.setVisibility(View.VISIBLE);
+        }
+    }
+
+    private String normalized(String value) {
+        return Normalizer.normalize(value, Normalizer.Form.NFD)
+            .replaceAll("\\p{M}+", "").toLowerCase(PORTUGUESE);
+    }
+
+    private void clearMessage() {
+        if (content.getChildCount() > 1) {
+            content.removeViewAt(1);
+        }
+    }
+
+    private void setMessage(String title, String description, boolean showProgress) {
+        clearMessage();
+        list.setVisibility(View.INVISIBLE);
+        LinearLayout message = column();
+        message.setGravity(Gravity.CENTER);
+        padding(message, 20, 12, 20, 12);
+        if (showProgress) {
+            ProgressBar progress = new ProgressBar(this);
+            progress.setContentDescription("Carregando pasta");
+            message.addView(progress, dimensions(38, 38));
+        } else {
+            message.addView(new Glyph(this, query.isEmpty() ? "folder" : "search",
+                ACCENT, PALE, 18, 29), dimensions(58, 58));
+            TextView headline = label(title, 19, INK, true);
+            headline.setGravity(Gravity.CENTER);
+            add(message, headline, -1, -2, 12);
+            TextView detail = label(description, 14, MUTED, false);
+            detail.setGravity(Gravity.CENTER);
+            add(message, detail, -1, -2, 4);
+            if (loadFailed) {
+                add(message, button("Tentar novamente", false, this::load), -2, 48, 10);
+            }
+        }
+        FrameLayout.LayoutParams layout = new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER);
+        content.addView(message, layout);
+    }
+
+    private void open(Documents.Entry entry) {
+        if (entry.folder()) {
+            path.add(new Crumb(entry.uri, entry.name));
+            changeFolder();
+            return;
+        }
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW).setDataAndType(entry.uri, entry.mime);
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(intent);
+        } catch (ActivityNotFoundException | SecurityException failure) {
+            toast("Não foi possível abrir este tipo de arquivo.");
+        }
+    }
+
+    private void share(Documents.Entry entry) {
+        Intent intent = new Intent(Intent.ACTION_SEND).setType(entry.mime);
+        intent.putExtra(Intent.EXTRA_STREAM, entry.uri);
+        intent.setClipData(ClipData.newRawUri(entry.name, entry.uri));
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivity(Intent.createChooser(intent, "Compartilhar arquivo"));
+        } catch (ActivityNotFoundException | SecurityException failure) {
+            toast("Não foi possível compartilhar o arquivo.");
+        }
+    }
+
+    private void actions(Documents.Entry entry) {
+        hideKeyboard();
+        ArrayList<String> names = new ArrayList<>();
+        ArrayList<Runnable> actions = new ArrayList<>();
+        boolean normalFile = !entry.folder() && !entry.supports(Document.FLAG_VIRTUAL_DOCUMENT);
+        if (normalFile) {
+            names.add("Compartilhar");
+            actions.add(() -> share(entry));
+        }
+        if (normalFile && writable && !working) {
+            names.add("Copiar para outra pasta");
+            actions.add(() -> {
+                copySource = entry;
+                updateActions();
+                toast("Abra uma pasta de destino e toque em Colar.");
+            });
+        }
+        if (writable && !working && entry.supports(Document.FLAG_SUPPORTS_RENAME)) {
+            names.add("Renomear");
+            actions.add(() -> rename(entry));
+        }
+        if (writable && !working && entry.supports(Document.FLAG_SUPPORTS_DELETE)) {
+            names.add("Excluir");
+            actions.add(() -> confirmDelete(entry));
+        }
+        if (names.isEmpty()) {
+            toast("Nenhuma ação adicional disponível.");
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle(entry.name)
+            .setItems(names.toArray(new String[0]), (dialog, index) -> actions.get(index).run())
+            .setNegativeButton("Cancelar", null)
+            .show();
+    }
+
+    private void updateActions() {
+        newFolder.setEnabled(canCreate && !working);
+        newFolder.setAlpha(newFolder.isEnabled() ? 1f : 0.48f);
+        copyBar.removeAllViews();
+        copyBar.setVisibility(copySource == null ? View.GONE : View.VISIBLE);
+        if (copySource != null) {
+            TextView name = label(copySource.name, 14, INK, true);
+            name.setSingleLine(true);
+            name.setEllipsize(TextUtils.TruncateAt.END);
+            copyBar.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+            Button paste = button("Colar", false, this::paste);
+            paste.setEnabled(canCreate && !working);
+            paste.setAlpha(paste.isEnabled() ? 1f : 0.48f);
+            copyBar.addView(paste, dimensions(-2, 48));
+            Glyph cancel = iconButton("close", "Cancelar cópia", () -> {
+                copySource = null;
+                updateActions();
+            });
+            cancel.setEnabled(!working);
+            copyBar.addView(cancel, dimensions(44, 48));
+        }
+    }
+
+    private void createFolder() {
+        Uri parent = current().uri;
+        askName("Nova pasta", "", "Criar", name ->
+            mutate(() -> documents.createFolder(parent, name), "Pasta criada.", "Não foi possível criar a pasta.", false));
+    }
+
+    private void rename(Documents.Entry entry) {
+        askName("Renomear", entry.name, "Salvar", name -> {
+            if (!entry.name.equals(name)) {
+                mutate(() -> documents.rename(entry.uri, name), "Item renomeado.",
+                    "Não foi possível renomear o item.", false);
+            }
+        });
+    }
+
+    private void confirmDelete(Documents.Entry entry) {
+        String message = entry.folder()
+            ? "Excluir “" + entry.name + "” e todo o conteúdo da pasta?"
+            : "Excluir “" + entry.name + "”?";
+        new AlertDialog.Builder(this).setTitle("Excluir item")
+            .setMessage(message)
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Excluir", (dialog, which) ->
+                mutate(() -> documents.delete(entry.uri), "Item excluído.", "Não foi possível excluir o item.", false))
+            .show();
+    }
+
+    private void paste() {
+        Documents.Entry source = copySource;
+        Uri parent = current().uri;
+        if (source != null && canCreate) {
+            mutate(() -> documents.copy(source, parent), "Arquivo copiado.",
+                "Não foi possível copiar o arquivo. Confira a origem e o destino.", true);
+        }
+    }
+
+    private interface NameAction {
+        void accept(String name);
+    }
+
+    private void askName(String title, String initial, String action, NameAction onConfirm) {
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setInputType(InputType.TYPE_CLASS_TEXT);
+        input.setHint("Nome");
+        input.setText(initial);
+        input.setSelection(initial.length());
+        LinearLayout field = column();
+        padding(field, 22, 4, 22, 0);
+        field.addView(input, dimensions(-1, -2));
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(title).setView(field)
+            .setNegativeButton("Cancelar", null).setPositiveButton(action, null).create();
+        input.requestFocus();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+        }
+        dialog.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+            String name = input.getText().toString().trim();
+            if (name.isEmpty() || ".".equals(name) || "..".equals(name) || name.contains("/")) {
+                input.setError("Digite um nome válido, sem barras.");
+                return;
+            }
+            dialog.dismiss();
+            onConfirm.accept(name);
+        });
+    }
+
+    private interface Mutation {
+        void run() throws IOException;
+    }
+
+    private void mutate(Mutation mutation, String success, String error, boolean clearCopy) {
+        if (working) {
+            return;
+        }
+        working = true;
+        updateActions();
+        io.execute(() -> {
+            String status = success;
+            boolean completed = false;
+            try {
+                mutation.run();
+                completed = true;
+            } catch (IOException | RuntimeException failure) {
+                Log.w("Pasta", "File operation failed", failure);
+                status = failure instanceof Documents.IncompleteCopyException ? failure.getMessage() : error;
+            }
+            String message = status;
+            boolean copied = completed && clearCopy;
+            runOnUiThread(() -> {
+                if (closed) {
+                    return;
+                }
+                working = false;
+                if (copied) {
+                    copySource = null;
+                }
+                toast(message);
+                load();
+            });
+        });
+    }
+
+    private String fileInfo(Documents.Entry entry) {
+        if (entry.folder()) {
+            return "Pasta";
+        }
+        String type = "Arquivo";
+        int dot = entry.name.lastIndexOf('.');
+        if (dot > 0 && dot < entry.name.length() - 1 && entry.name.length() - dot <= 8) {
+            type = entry.name.substring(dot + 1).toUpperCase(PORTUGUESE);
+        }
+        if (entry.size >= 0) {
+            return type + "  ·  " + android.text.format.Formatter.formatShortFileSize(this, entry.size);
+        }
+        return type;
+    }
+
+    private final class FileAdapter extends BaseAdapter {
+        @Override public int getCount() { return visible.size(); }
+        @Override public Documents.Entry getItem(int position) { return visible.get(position); }
+        @Override public long getItemId(int position) { return position; }
+
+        @Override
+        public View getView(int position, View recycled, ViewGroup parent) {
+            FileRow item;
+            if (recycled instanceof FileRow) {
+                item = (FileRow) recycled;
+            } else {
+                item = new FileRow();
+            }
+            item.bind(getItem(position));
+            return item;
+        }
+    }
+
+    private final class FileRow extends LinearLayout {
+        private final Glyph icon;
+        private final TextView title;
+        private final TextView description;
+        private final Glyph menu;
+        private final LinearLayout card;
+
+        FileRow() {
+            super(MainActivity.this);
+            padding(this, 0, 0, 0, 7);
+            card = row();
+            card.setMinimumHeight(dp(65));
+            card.setBackground(clickable(WHITE, 16, INK));
+            padding(card, 11, 5, 4, 5);
+            addView(card, dimensions(-1, -2));
+            icon = new Glyph(MainActivity.this, "file", ACCENT, PALE, 12, 23);
+            card.addView(icon, dimensions(40, 40));
+            LinearLayout names = column();
+            padding(names, 11, 0, 2, 0);
+            title = label("", 15, INK, true);
+            title.setSingleLine(true);
+            title.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+            names.addView(title);
+            description = label("", 12, MUTED, false);
+            add(names, description, -1, -2, 3);
+            card.addView(names, new LinearLayout.LayoutParams(0, -2, 1));
+            menu = iconButton("dots", "Mais opções", () -> {});
+            card.addView(menu, dimensions(46, 48));
+        }
+
+        void bind(Documents.Entry entry) {
+            boolean folder = entry.folder();
+            boolean image = entry.mime.startsWith("image/");
+            icon.setKind(folder ? "folder" : image ? "image" : "file");
+            icon.setBackground(shape(folder ? PALE : image ? 0xFFE3F3EE : 0xFFEDF0FA, 12));
+            title.setText(entry.name);
+            description.setText(fileInfo(entry));
+            card.setContentDescription((folder ? "Abrir pasta " : "Abrir arquivo ") + entry.name);
+            card.setFocusable(true);
+            card.setOnClickListener(view -> open(entry));
+            card.setOnLongClickListener(view -> {
+                actions(entry);
+                return true;
+            });
+            menu.setContentDescription("Opções de " + entry.name);
+            menu.setOnClickListener(view -> actions(entry));
+        }
+    }
+
+    private void hideKeyboard() {
+        InputMethodManager input = getSystemService(InputMethodManager.class);
+        if (input != null && screen != null) {
+            input.hideSoftInputFromWindow(screen.getWindowToken(), 0);
+        }
+    }
+
+    private void toast(String message) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+    }
+
+    int dp(int size) {
+        return Math.round(size * getResources().getDisplayMetrics().density);
+    }
+
+    private LinearLayout column() {
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        return layout;
+    }
+
+    private LinearLayout row() {
+        LinearLayout layout = new LinearLayout(this);
+        layout.setGravity(Gravity.CENTER_VERTICAL);
+        return layout;
+    }
+
+    private TextView label(String text, int size, int color, boolean prominent) {
+        TextView view = new TextView(this);
+        view.setText(text);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        view.setTypeface(Typeface.create(prominent ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
+        return view;
+    }
+
+    private Button button(String text, boolean primary, Runnable action) {
+        Button view = new Button(this);
+        view.setText(text);
+        view.setTextSize(primary ? 15 : 13);
+        view.setTextColor(primary ? WHITE : ACCENT);
+        view.setAllCaps(false);
+        view.setMinWidth(0);
+        view.setMinimumWidth(0);
+        view.setMinHeight(0);
+        view.setMinimumHeight(0);
+        view.setElevation(0);
+        view.setStateListAnimator(null);
+        view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        padding(view, 12, 0, 12, 0);
+        view.setBackground(clickable(primary ? ACCENT : PALE, 13, primary ? WHITE : ACCENT));
+        view.setOnClickListener(clicked -> action.run());
+        return view;
+    }
+
+    private Glyph iconButton(String kind, String description, Runnable action) {
+        Glyph glyph = new Glyph(this, kind, ACCENT, Color.TRANSPARENT, 14, 23);
+        glyph.setBackground(clickable(Color.TRANSPARENT, 14, ACCENT));
+        glyph.setContentDescription(description);
+        glyph.setFocusable(true);
+        glyph.setOnClickListener(view -> action.run());
+        return glyph;
+    }
+
+    GradientDrawable shape(int color, int radius) {
+        GradientDrawable result = new GradientDrawable();
+        result.setColor(color);
+        result.setCornerRadius(dp(radius));
+        return result;
+    }
+
+    private RippleDrawable clickable(int fill, int radius, int ripple) {
+        return new RippleDrawable(ColorStateList.valueOf((ripple & 0x00FFFFFF) | 0x24000000),
+            shape(fill, radius), shape(WHITE, radius));
+    }
+
+    private void padding(View view, int left, int top, int right, int bottom) {
+        view.setPadding(dp(left), dp(top), dp(right), dp(bottom));
+    }
+
+    private LinearLayout.LayoutParams dimensions(int width, int height) {
+        return new LinearLayout.LayoutParams(width < 0 ? width : dp(width), height < 0 ? height : dp(height));
+    }
+
+    private void add(LinearLayout parent, View child, int width, int height, int marginTop) {
+        LinearLayout.LayoutParams params = dimensions(width, height);
+        params.topMargin = dp(marginTop);
+        parent.addView(child, params);
+    }
+}

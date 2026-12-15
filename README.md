@@ -1,0 +1,26 @@
+# Pasta
+
+Gerenciador de arquivos nativo para Android 7.0 ou mais recente, com interface em português.
+
+## Uso
+
+Abra o app, toque em **Escolher pasta** e confirme o acesso no seletor do Android. Para selecionar outra pasta, use o ícone no canto superior direito.
+
+- Toque em uma subpasta para navegar. Use o caminho na parte superior ou o botão Voltar para subir um nível.
+- Busque por nome na pasta atual ou ordene por nome, data de modificação ou tamanho.
+- Toque em um arquivo para abri-lo com um app compatível. Use o menu de três pontos para compartilhar, renomear, excluir ou copiar.
+- Para copiar um arquivo, escolha **Copiar para outra pasta**, navegue até o destino dentro da pasta autorizada e toque em **Colar**.
+
+As operações disponíveis dependem das permissões oferecidas pelo Android e pelo provedor da pasta. É possível criar, renomear e excluir pastas quando o provedor permite. A cópia é para arquivos individuais.
+
+## Abrir o código no Android Studio
+
+Descompacte o ZIP e abra a pasta `pasta` no Android Studio. O projeto usa Java 17, Android SDK 35 e o Gradle Wrapper. Selecione um dispositivo ou emulador e clique em **Run**.
+
+Com as mesmas ferramentas configuradas, também é possível compilar no terminal:
+
+```sh
+./gradlew assembleDebug
+```
+
+O APK gerado pelo Gradle fica em `app/build/outputs/apk/debug/app-debug.apk`.
