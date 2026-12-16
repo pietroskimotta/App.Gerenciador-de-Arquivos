@@ -801,7 +801,11 @@ public final class MainActivity extends Activity {
             String extension = fileExtension(entry.name);
             if (!extension.isEmpty()) {
                 names.add("Selecionar mesma extensão");
-                actions.add(() -> selectMatchingExtension(extension));
+                actions.add(() -> selectMatchingExtension(entries, extension));
+                if (!normalized(query.trim()).isEmpty()) {
+                    names.add("Selecionar resultados da mesma extensão");
+                    actions.add(() -> selectMatchingExtension(visible, extension));
+                }
             }
         }
         if (normalFile) {
@@ -1046,7 +1050,7 @@ public final class MainActivity extends Activity {
                 } else if (index == 1 && hasMatchingSelection) {
                     deselectMatchingExtension(extension);
                 } else {
-                    invertFiles(filesWithExtension(extension));
+                    invertFiles(filesWithExtension(entries, extension));
                 }
             })
             .setNegativeButton("Cancelar", null)
@@ -1070,17 +1074,17 @@ public final class MainActivity extends Activity {
         return !entry.folder() && extension.equalsIgnoreCase(fileExtension(entry.name));
     }
 
-    private void selectMatchingExtension(String extension) {
+    private void selectMatchingExtension(List<Documents.Entry> items, String extension) {
         if (loading || loadFailed || working) {
             return;
         }
         hideKeyboard();
         selected.clear();
-        selectFiles(filesWithExtension(extension));
+        selectFiles(filesWithExtension(items, extension));
     }
 
-    private List<Documents.Entry> filesWithExtension(String extension) {
-        return entries.stream()
+    private List<Documents.Entry> filesWithExtension(List<Documents.Entry> items, String extension) {
+        return items.stream()
             .filter(entry -> matchesExtension(entry, extension))
             .collect(Collectors.toList());
     }
