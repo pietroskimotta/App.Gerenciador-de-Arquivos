@@ -1043,14 +1043,15 @@ public final class MainActivity extends Activity {
             options.add(hasExtension ? "Desmarcar mesma extensão" : "Desmarcar arquivos sem extensão");
             commands.add(() -> deselectMatchingExtension(entries, extension));
         }
-        boolean searchingByExtension = hasExtension && !normalized(query.trim()).isEmpty();
-        if (searchingByExtension && hasSelectedExtension(visible, extension)) {
-            options.add("Desmarcar resultados da mesma extensão");
+        boolean searching = !normalized(query.trim()).isEmpty();
+        if (searching && hasSelectedExtension(visible, extension)) {
+            options.add(hasExtension ? "Desmarcar resultados da mesma extensão"
+                : "Desmarcar resultados sem extensão");
             commands.add(() -> deselectMatchingExtension(visible, extension));
         }
         options.add(hasExtension ? "Inverter mesma extensão" : "Inverter arquivos sem extensão");
         commands.add(() -> invertFiles(filesWithExtension(entries, extension)));
-        if (searchingByExtension) {
+        if (hasExtension && searching) {
             options.add("Inverter resultados da mesma extensão");
             commands.add(() -> invertFiles(filesWithExtension(visible, extension)));
         }
