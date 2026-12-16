@@ -1051,8 +1051,9 @@ public final class MainActivity extends Activity {
         }
         options.add(hasExtension ? "Inverter mesma extensão" : "Inverter arquivos sem extensão");
         commands.add(() -> invertFiles(filesWithExtension(entries, extension)));
-        if (hasExtension && searching) {
-            options.add("Inverter resultados da mesma extensão");
+        if (searching) {
+            options.add(hasExtension ? "Inverter resultados da mesma extensão"
+                : "Inverter resultados sem extensão");
             commands.add(() -> invertFiles(filesWithExtension(visible, extension)));
         }
 
