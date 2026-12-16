@@ -131,13 +131,29 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private enum FavoriteSort {
+        NAME_ASC("Ordenar de A a Z", "Favoritos ordenados de A a Z."),
+        NAME_DESC("Ordenar de Z a A", "Favoritos ordenados de Z a A."),
+        RECENT("Mais recentes primeiro", "Favoritos ordenados pela data de adição.");
+
+        final String label;
+        final String confirmation;
+
+        FavoriteSort(String label, String confirmation) {
+            this.label = label;
+            this.confirmation = confirmation;
+        }
+    }
+
     private static final class Favorite {
         final Uri tree;
         final List<Crumb> path;
+        final long addedAt;
 
-        Favorite(Uri tree, List<Crumb> path) {
+        Favorite(Uri tree, List<Crumb> path, long addedAt) {
             this.tree = tree;
             this.path = copyPath(path);
+            this.addedAt = addedAt;
         }
 
         Crumb folder() {
@@ -638,7 +654,7 @@ public final class MainActivity extends Activity {
                     savedPath.add(new Crumb(Uri.parse(crumb.getString("uri")), crumb.getString("name")));
                 }
                 if (!savedPath.isEmpty()) {
-                    Favorite favorite = new Favorite(savedTree, savedPath);
+                    Favorite favorite = new Favorite(savedTree, savedPath, item.optLong("addedAt", 0L));
                     favorites.put(favorite.folder().uri, favorite);
                 }
             }
@@ -653,6 +669,7 @@ public final class MainActivity extends Activity {
             for (Favorite favorite : favorites.values()) {
                 JSONObject item = new JSONObject();
                 item.put("tree", favorite.tree.toString());
+                item.put("addedAt", favorite.addedAt);
                 JSONArray crumbs = new JSONArray();
                 for (Crumb crumb : favorite.path) {
                     JSONObject part = new JSONObject();
@@ -678,7 +695,7 @@ public final class MainActivity extends Activity {
             if (child != null) {
                 favoritePath.add(new Crumb(child.uri, child.name));
             }
-            favorites.put(uri, new Favorite(tree, favoritePath));
+            favorites.put(uri, new Favorite(tree, favoritePath, System.currentTimeMillis()));
             saveFavorites();
             toast("Pasta adicionada aos favoritos.");
         }
@@ -725,11 +742,11 @@ public final class MainActivity extends Activity {
         panel.addView(actions, dimensions(-1, -2));
         panel.addView(scroll, dimensions(-1, -2));
 
-        sortButton.setOnClickListener(view -> showFavoriteSortOptions(view, descending -> {
-            sortFavorites(descending);
+        sortButton.setOnClickListener(view -> showFavoriteSortOptions(view, sort -> {
+            sortFavorites(sort);
             populateFavorites(shortcuts, dialog, orderButton, sortButton, drag, false);
             scroll.scrollTo(0, 0);
-            toast(descending ? "Favoritos ordenados de Z a A." : "Favoritos ordenados de A a Z.");
+            toast(sort.confirmation);
         }));
         orderButton.setOnClickListener(view ->
             populateFavorites(shortcuts, dialog, orderButton, sortButton, drag, !orderButton.isSelected()));
@@ -737,23 +754,26 @@ public final class MainActivity extends Activity {
         dialog.show();
     }
 
-    private void showFavoriteSortOptions(View anchor, Consumer<Boolean> onSort) {
+    private void showFavoriteSortOptions(View anchor, Consumer<FavoriteSort> onSort) {
         PopupMenu menu = new PopupMenu(this, anchor);
-        menu.getMenu().add("Ordenar de A a Z").setOnMenuItemClickListener(item -> {
-            onSort.accept(false);
-            return true;
-        });
-        menu.getMenu().add("Ordenar de Z a A").setOnMenuItemClickListener(item -> {
-            onSort.accept(true);
-            return true;
-        });
+        for (FavoriteSort sort : FavoriteSort.values()) {
+            menu.getMenu().add(sort.label).setOnMenuItemClickListener(item -> {
+                onSort.accept(sort);
+                return true;
+            });
+        }
         menu.show();
     }
 
-    private void sortFavorites(boolean descending) {
+    private void sortFavorites(FavoriteSort sort) {
         List<Favorite> ordered = new ArrayList<>(favorites.values());
-        Comparator<Favorite> byName = Comparator.comparing(favorite -> favorite.folder().name, nameCollator());
-        ordered.sort(descending ? byName.reversed() : byName);
+        if (sort == FavoriteSort.RECENT) {
+            // A stable sort keeps older shortcuts without a recorded date in their relative order.
+            ordered.sort(Comparator.comparingLong((Favorite favorite) -> favorite.addedAt).reversed());
+        } else {
+            Comparator<Favorite> byName = Comparator.comparing(favorite -> favorite.folder().name, nameCollator());
+            ordered.sort(sort == FavoriteSort.NAME_DESC ? byName.reversed() : byName);
+        }
         saveFavoriteOrder(ordered);
     }
 
