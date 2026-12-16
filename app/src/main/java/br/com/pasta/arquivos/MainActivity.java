@@ -1034,7 +1034,9 @@ public final class MainActivity extends Activity {
 
     private void showFileSelectionActions(Documents.Entry entry) {
         String extension = fileExtension(entry.name);
-        if (extension.isEmpty()) {
+        boolean hasExtension = !extension.isEmpty();
+        boolean hasMatchingSelection = hasSelectedExtension(entries, extension);
+        if (!hasExtension && !hasMatchingSelection) {
             toggleSelection(entry);
             return;
         }
@@ -1044,20 +1046,22 @@ public final class MainActivity extends Activity {
         List<Runnable> commands = new ArrayList<>();
         options.add(selected.contains(entry.uri) ? "Desmarcar arquivo" : "Selecionar arquivo");
         commands.add(() -> toggleSelection(entry));
-        if (hasSelectedExtension(entries, extension)) {
-            options.add("Desmarcar mesma extensão");
+        if (hasMatchingSelection) {
+            options.add(hasExtension ? "Desmarcar mesma extensão" : "Desmarcar arquivos sem extensão");
             commands.add(() -> deselectMatchingExtension(entries, extension));
         }
-        boolean searching = !normalized(query.trim()).isEmpty();
-        if (searching && hasSelectedExtension(visible, extension)) {
-            options.add("Desmarcar resultados da mesma extensão");
-            commands.add(() -> deselectMatchingExtension(visible, extension));
-        }
-        options.add("Inverter mesma extensão");
-        commands.add(() -> invertFiles(filesWithExtension(entries, extension)));
-        if (searching) {
-            options.add("Inverter resultados da mesma extensão");
-            commands.add(() -> invertFiles(filesWithExtension(visible, extension)));
+        if (hasExtension) {
+            boolean searching = !normalized(query.trim()).isEmpty();
+            if (searching && hasSelectedExtension(visible, extension)) {
+                options.add("Desmarcar resultados da mesma extensão");
+                commands.add(() -> deselectMatchingExtension(visible, extension));
+            }
+            options.add("Inverter mesma extensão");
+            commands.add(() -> invertFiles(filesWithExtension(entries, extension)));
+            if (searching) {
+                options.add("Inverter resultados da mesma extensão");
+                commands.add(() -> invertFiles(filesWithExtension(visible, extension)));
+            }
         }
 
         new AlertDialog.Builder(this).setTitle(entry.name)
