@@ -112,6 +112,13 @@ final class Glyph extends View {
                     canvas.drawLine(11, 15, 16, 9, paint);
                 }
                 break;
+            case "grip":
+                fill(color);
+                for (int y = 6; y <= 18; y += 6) {
+                    canvas.drawCircle(9, y, 1.4f, paint);
+                    canvas.drawCircle(15, y, 1.4f, paint);
+                }
+                break;
             case "dots":
                 fill(color);
                 canvas.drawCircle(12, 5, 1.5f, paint);
