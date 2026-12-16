@@ -38,6 +38,7 @@ import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
+import android.widget.PopupMenu;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -715,7 +716,7 @@ public final class MainActivity extends Activity {
         dialog.setOnDismissListener(closedDialog -> drag.clear());
         LinearLayout actions = row();
         actions.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        Button sortButton = button("Ordenar de A a Z", false, () -> {});
+        Button sortButton = button("Ordenar", false, () -> {});
         Button orderButton = button("Reorganizar", false, () -> {});
         actions.addView(sortButton, dimensions(-2, 48));
         LinearLayout.LayoutParams orderSize = dimensions(-2, 48);
@@ -724,18 +725,36 @@ public final class MainActivity extends Activity {
         panel.addView(actions, dimensions(-1, -2));
         panel.addView(scroll, dimensions(-1, -2));
 
-        sortButton.setOnClickListener(view -> {
-            List<Favorite> ordered = new ArrayList<>(favorites.values());
-            ordered.sort(Comparator.comparing(favorite -> favorite.folder().name, nameCollator()));
-            saveFavoriteOrder(ordered);
+        sortButton.setOnClickListener(view -> showFavoriteSortOptions(view, descending -> {
+            sortFavorites(descending);
             populateFavorites(shortcuts, dialog, orderButton, sortButton, drag, false);
             scroll.scrollTo(0, 0);
-            toast("Favoritos ordenados de A a Z.");
-        });
+            toast(descending ? "Favoritos ordenados de Z a A." : "Favoritos ordenados de A a Z.");
+        }));
         orderButton.setOnClickListener(view ->
             populateFavorites(shortcuts, dialog, orderButton, sortButton, drag, !orderButton.isSelected()));
         populateFavorites(shortcuts, dialog, orderButton, sortButton, drag, false);
         dialog.show();
+    }
+
+    private void showFavoriteSortOptions(View anchor, Consumer<Boolean> onSort) {
+        PopupMenu menu = new PopupMenu(this, anchor);
+        menu.getMenu().add("Ordenar de A a Z").setOnMenuItemClickListener(item -> {
+            onSort.accept(false);
+            return true;
+        });
+        menu.getMenu().add("Ordenar de Z a A").setOnMenuItemClickListener(item -> {
+            onSort.accept(true);
+            return true;
+        });
+        menu.show();
+    }
+
+    private void sortFavorites(boolean descending) {
+        List<Favorite> ordered = new ArrayList<>(favorites.values());
+        Comparator<Favorite> byName = Comparator.comparing(favorite -> favorite.folder().name, nameCollator());
+        ordered.sort(descending ? byName.reversed() : byName);
+        saveFavoriteOrder(ordered);
     }
 
     private String favoriteCurrentAction() {
