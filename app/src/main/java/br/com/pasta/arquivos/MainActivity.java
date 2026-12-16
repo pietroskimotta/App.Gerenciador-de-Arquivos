@@ -134,7 +134,8 @@ public final class MainActivity extends Activity {
     private enum FavoriteSort {
         NAME_ASC("Ordenar de A a Z", "Favoritos ordenados de A a Z."),
         NAME_DESC("Ordenar de Z a A", "Favoritos ordenados de Z a A."),
-        RECENT("Mais recentes primeiro", "Favoritos ordenados pela data de adição.");
+        RECENT("Mais recentes primeiro", "Favoritos ordenados do mais recente ao mais antigo."),
+        OLDEST("Mais antigos primeiro", "Favoritos ordenados do mais antigo ao mais recente.");
 
         final String label;
         final String confirmation;
@@ -767,9 +768,10 @@ public final class MainActivity extends Activity {
 
     private void sortFavorites(FavoriteSort sort) {
         List<Favorite> ordered = new ArrayList<>(favorites.values());
-        if (sort == FavoriteSort.RECENT) {
-            // A stable sort keeps older shortcuts without a recorded date in their relative order.
-            ordered.sort(Comparator.comparingLong((Favorite favorite) -> favorite.addedAt).reversed());
+        if (sort == FavoriteSort.RECENT || sort == FavoriteSort.OLDEST) {
+            // Favorites saved before dates were recorded have addedAt = 0.
+            Comparator<Favorite> byDate = Comparator.comparingLong(favorite -> favorite.addedAt);
+            ordered.sort(sort == FavoriteSort.RECENT ? byDate.reversed() : byDate);
         } else {
             Comparator<Favorite> byName = Comparator.comparing(favorite -> favorite.folder().name, nameCollator());
             ordered.sort(sort == FavoriteSort.NAME_DESC ? byName.reversed() : byName);
