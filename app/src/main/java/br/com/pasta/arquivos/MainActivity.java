@@ -1045,12 +1045,17 @@ public final class MainActivity extends Activity {
             options.add("Desmarcar mesma extensão");
             commands.add(() -> deselectMatchingExtension(entries, extension));
         }
-        if (!normalized(query.trim()).isEmpty() && hasSelectedExtension(visible, extension)) {
+        boolean searching = !normalized(query.trim()).isEmpty();
+        if (searching && hasSelectedExtension(visible, extension)) {
             options.add("Desmarcar resultados da mesma extensão");
             commands.add(() -> deselectMatchingExtension(visible, extension));
         }
         options.add("Inverter mesma extensão");
         commands.add(() -> invertFiles(filesWithExtension(entries, extension)));
+        if (searching) {
+            options.add("Inverter resultados da mesma extensão");
+            commands.add(() -> invertFiles(filesWithExtension(visible, extension)));
+        }
 
         new AlertDialog.Builder(this).setTitle(entry.name)
             .setItems(options.toArray(new String[0]), (dialog, index) -> commands.get(index).run())
