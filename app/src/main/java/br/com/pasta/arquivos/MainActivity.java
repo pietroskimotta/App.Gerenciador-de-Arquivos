@@ -43,12 +43,17 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
 import java.io.IOException;
 import java.text.Collator;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -73,6 +78,7 @@ public final class MainActivity extends Activity {
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final ArrayList<Crumb> path = new ArrayList<>();
+    private final LinkedHashMap<Uri, Favorite> favorites = new LinkedHashMap<>();
     private final ArrayList<Documents.Entry> visible = new ArrayList<>();
     private final LinkedHashSet<Uri> selected = new LinkedHashSet<>();
     private List<Documents.Entry> entries = new ArrayList<>();
@@ -122,6 +128,33 @@ public final class MainActivity extends Activity {
             this.uri = uri;
             this.name = name;
         }
+    }
+
+    private static final class Favorite {
+        final Uri tree;
+        final List<Crumb> path;
+
+        Favorite(Uri tree, List<Crumb> path) {
+            this.tree = tree;
+            this.path = copyPath(path);
+        }
+
+        Crumb folder() {
+            return path.get(path.size() - 1);
+        }
+
+        String location() {
+            return path.subList(0, path.size() - 1).stream().map(crumb -> crumb.name)
+                .collect(Collectors.joining(" › "));
+        }
+    }
+
+    private static List<Crumb> copyPath(List<Crumb> source) {
+        List<Crumb> result = new ArrayList<>(source.size());
+        for (Crumb crumb : source) {
+            result.add(new Crumb(crumb.uri, crumb.name));
+        }
+        return result;
     }
 
     private static final class Transfer {
@@ -199,6 +232,7 @@ public final class MainActivity extends Activity {
         working = batch != null;
         preferences = getSharedPreferences("pasta", MODE_PRIVATE);
         sort = preferences.getInt("sort", 0);
+        loadFavorites();
         String savedTree = preferences.getString("folder", null);
         if (savedTree != null) {
             tree = Uri.parse(savedTree);
@@ -329,6 +363,7 @@ public final class MainActivity extends Activity {
         TextView brand = label(getString(R.string.app_name), 22, INK, true);
         padding(brand, 10, 0, 0, 0);
         toolbar.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
+        toolbar.addView(button("Favoritos", false, this::showFavorites), dimensions(-2, 44));
         if (tree != null) {
             Glyph change = iconButton("connect", "Escolher outra pasta", this::chooseFolder);
             toolbar.addView(change, dimensions(48, 48));
@@ -538,20 +573,19 @@ public final class MainActivity extends Activity {
             return;
         }
 
+        Uri root = DocumentsContract.buildDocumentUriUsingTree(
+            chosenTree, DocumentsContract.getTreeDocumentId(chosenTree));
+        switchTree(chosenTree, Collections.singletonList(new Crumb(root, "Pasta autorizada")));
+    }
+
+    private void switchTree(Uri target, List<Crumb> targetPath) {
         Uri previous = tree;
-        tree = chosenTree;
+        tree = target;
         writable = hasWriteGrant();
         preferences.edit().putString("folder", tree.toString()).apply();
-        if (previous != null && !previous.equals(tree)) {
-            try {
-                getContentResolver().releasePersistableUriPermission(previous, GRANTS);
-            } catch (SecurityException ignored) {
-                // Android can revoke a previously saved permission independently.
-            }
-        }
+        releaseUnusedGrant(previous);
         path.clear();
-        path.add(new Crumb(DocumentsContract.buildDocumentUriUsingTree(
-            tree, DocumentsContract.getTreeDocumentId(tree)), "Pasta autorizada"));
+        path.addAll(copyPath(targetPath));
         transfer = null;
         selected.clear();
         query = "";
@@ -559,13 +593,191 @@ public final class MainActivity extends Activity {
         load();
     }
 
-    private boolean hasWriteGrant() {
+    private UriPermission grantFor(Uri target) {
         for (UriPermission grant : getContentResolver().getPersistedUriPermissions()) {
-            if (grant.isWritePermission() && grant.getUri().equals(tree)) {
-                return true;
+            if (grant.getUri().equals(target)) {
+                return grant;
             }
         }
-        return false;
+        return null;
+    }
+
+    private boolean hasWriteGrant() {
+        UriPermission grant = grantFor(tree);
+        return grant != null && grant.isWritePermission();
+    }
+
+    private void releaseUnusedGrant(Uri target) {
+        if (target == null || target.equals(tree)
+                || favorites.values().stream().anyMatch(favorite -> favorite.tree.equals(target))) {
+            return;
+        }
+        UriPermission grant = grantFor(target);
+        if (grant != null) {
+            int mode = (grant.isReadPermission() ? Intent.FLAG_GRANT_READ_URI_PERMISSION : 0)
+                | (grant.isWritePermission() ? Intent.FLAG_GRANT_WRITE_URI_PERMISSION : 0);
+            try {
+                getContentResolver().releasePersistableUriPermission(target, mode);
+            } catch (SecurityException ignored) {
+                // Android can revoke a previously saved permission independently.
+            }
+        }
+    }
+
+    private void loadFavorites() {
+        try {
+            JSONArray saved = new JSONArray(preferences.getString("favorites", "[]"));
+            for (int index = 0; index < saved.length(); index++) {
+                JSONObject item = saved.getJSONObject(index);
+                Uri savedTree = Uri.parse(item.getString("tree"));
+                JSONArray crumbs = item.getJSONArray("path");
+                List<Crumb> savedPath = new ArrayList<>();
+                for (int position = 0; position < crumbs.length(); position++) {
+                    JSONObject crumb = crumbs.getJSONObject(position);
+                    savedPath.add(new Crumb(Uri.parse(crumb.getString("uri")), crumb.getString("name")));
+                }
+                if (!savedPath.isEmpty()) {
+                    Favorite favorite = new Favorite(savedTree, savedPath);
+                    favorites.put(favorite.folder().uri, favorite);
+                }
+            }
+        } catch (JSONException failure) {
+            Log.w("Pasta", "Could not read saved favorites", failure);
+        }
+    }
+
+    private void saveFavorites() {
+        JSONArray saved = new JSONArray();
+        try {
+            for (Favorite favorite : favorites.values()) {
+                JSONObject item = new JSONObject();
+                item.put("tree", favorite.tree.toString());
+                JSONArray crumbs = new JSONArray();
+                for (Crumb crumb : favorite.path) {
+                    JSONObject part = new JSONObject();
+                    part.put("uri", crumb.uri.toString());
+                    part.put("name", crumb.name);
+                    crumbs.put(part);
+                }
+                item.put("path", crumbs);
+                saved.put(item);
+            }
+            preferences.edit().putString("favorites", saved.toString()).apply();
+        } catch (JSONException failure) {
+            throw new IllegalStateException("Could not save favorites", failure);
+        }
+    }
+
+    private void toggleFavorite(Documents.Entry child) {
+        Uri uri = child == null ? current().uri : child.uri;
+        if (favorites.containsKey(uri)) {
+            removeFavorite(uri);
+        } else {
+            List<Crumb> favoritePath = new ArrayList<>(path);
+            if (child != null) {
+                favoritePath.add(new Crumb(child.uri, child.name));
+            }
+            favorites.put(uri, new Favorite(tree, favoritePath));
+            saveFavorites();
+            toast("Pasta adicionada aos favoritos.");
+        }
+    }
+
+    private void removeFavorite(Uri uri) {
+        Favorite removed = favorites.remove(uri);
+        saveFavorites();
+        releaseUnusedGrant(removed.tree);
+        toast("Atalho removido dos favoritos.");
+    }
+
+    private void showFavorites() {
+        if (working) {
+            toast("Aguarde a operação em andamento.");
+            return;
+        }
+        hideKeyboard();
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout shortcuts = column();
+        padding(shortcuts, 20, 8, 20, 8);
+        scroll.addView(shortcuts);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+            .setTitle("Favoritos")
+            .setView(scroll)
+            .setPositiveButton("Fechar", null)
+            .create();
+        if (tree != null && !loading && !loadFailed) {
+            dialog.setButton(AlertDialog.BUTTON_NEUTRAL, favoriteCurrentAction(),
+                (prompt, which) -> toggleFavorite(null));
+        }
+        populateFavorites(shortcuts, dialog);
+        dialog.show();
+    }
+
+    private String favoriteCurrentAction() {
+        return favorites.containsKey(current().uri) ? "Remover pasta atual" : "Favoritar pasta atual";
+    }
+
+    private void populateFavorites(LinearLayout shortcuts, AlertDialog dialog) {
+        shortcuts.removeAllViews();
+        if (favorites.isEmpty()) {
+            TextView empty = label("Nenhuma pasta favorita. Use o menu de uma pasta para favoritá-la.",
+                14, MUTED, false);
+            padding(empty, 4, 8, 4, 12);
+            shortcuts.addView(empty);
+            return;
+        }
+
+        for (Favorite favorite : favorites.values()) {
+            Crumb folder = favorite.folder();
+            LinearLayout shortcut = row();
+            LinearLayout link = row();
+            link.setMinimumHeight(dp(56));
+            link.setBackground(clickable(PALE, 13, ACCENT));
+            padding(link, 10, 6, 10, 6);
+            link.addView(new Glyph(this, "folder", ACCENT, Color.TRANSPARENT, 0, 22), dimensions(28, 32));
+            LinearLayout names = column();
+            padding(names, 8, 0, 0, 0);
+            names.addView(label(folder.name, 15, INK, true));
+            String location = favorite.location();
+            if (!location.isEmpty()) {
+                TextView detail = label(location, 12, MUTED, false);
+                detail.setSingleLine(true);
+                detail.setEllipsize(TextUtils.TruncateAt.START);
+                names.addView(detail);
+            }
+            link.addView(names, new LinearLayout.LayoutParams(0, -2, 1));
+            link.setFocusable(true);
+            link.setContentDescription(location.isEmpty() ? "Abrir pasta " + folder.name
+                : "Abrir pasta " + folder.name + ", " + location);
+            link.setOnClickListener(view -> openFavorite(favorite, dialog));
+            shortcut.addView(link, new LinearLayout.LayoutParams(0, -2, 1));
+            Glyph remove = iconButton("close", "Remover " + folder.name + " dos favoritos", () -> {
+                removeFavorite(folder.uri);
+                populateFavorites(shortcuts, dialog);
+                Button currentAction = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+                if (currentAction.getVisibility() == View.VISIBLE) {
+                    currentAction.setText(favoriteCurrentAction());
+                }
+            });
+            shortcut.addView(remove, dimensions(48, 48));
+            add(shortcuts, shortcut, -1, -2, 6);
+        }
+    }
+
+    private void openFavorite(Favorite favorite, AlertDialog dialog) {
+        UriPermission grant = grantFor(favorite.tree);
+        if (grant == null || !grant.isReadPermission()) {
+            toast("Use o seletor de pastas do Android para autorizar essa pasta novamente.");
+            return;
+        }
+        dialog.dismiss();
+        if (favorite.tree.equals(tree)) {
+            path.clear();
+            path.addAll(copyPath(favorite.path));
+            changeFolder();
+        } else {
+            switchTree(favorite.tree, favorite.path);
+        }
     }
 
     private Crumb current() {
@@ -796,6 +1008,10 @@ public final class MainActivity extends Activity {
         ArrayList<String> names = new ArrayList<>();
         ArrayList<Runnable> actions = new ArrayList<>();
         boolean normalFile = !entry.folder() && !entry.supports(Document.FLAG_VIRTUAL_DOCUMENT);
+        if (entry.folder() && !working) {
+            names.add(favorites.containsKey(entry.uri) ? "Remover dos favoritos" : "Adicionar aos favoritos");
+            actions.add(() -> toggleFavorite(entry));
+        }
         if (!entry.folder() && !working) {
             names.add("Selecionar arquivos");
             actions.add(() -> toggleSelection(entry));

@@ -14,6 +14,12 @@ Se o seletor do Android mostrar apenas **Recentes**, abra o menu de três pontos
 - Para copiar um arquivo, escolha **Copiar para outra pasta**, navegue até o destino dentro da pasta autorizada e toque em **Colar**.
 - Para mover um arquivo, escolha **Mover para outra pasta**, navegue até uma pasta diferente dentro da pasta autorizada e toque em **Mover aqui**. Se já houver um item com o mesmo nome no destino, escolha outra pasta ou renomeie um dos itens.
 
+### Pastas favoritas
+
+- No menu de três pontos de uma pasta, toque em **Adicionar aos favoritos**.
+- Abra **Favoritos** na barra superior e toque em uma pasta para acessá-la. Use **Favoritar pasta atual** para salvar a pasta aberta.
+- Toque no **×** ao lado de um atalho para removê-lo. Os atalhos ficam salvos entre sessões, inclusive quando você escolhe outra pasta autorizada.
+
 ### Seleção múltipla
 
 1. Pressione e segure um arquivo ou escolha **Selecionar arquivos** no menu de três pontos. Toque em outros arquivos para marcá-los. No menu de um arquivo com extensão, **Selecionar mesma extensão** marca os arquivos da pasta com a mesma extensão final, inclusive os ocultados pela busca. Por exemplo, `.TXT` e `.txt` são equivalentes. No mesmo menu, **Selecionar arquivos com extensão** seleciona os arquivos que têm qualquer extensão na pasta atual, inclusive os ocultos pela busca. No menu de um arquivo sem extensão, **Selecionar arquivos sem extensão** marca os arquivos sem extensão da pasta atual, incluindo os ocultos pela busca. Nomes como `README` e `.gitignore` entram nessa seleção. Durante a seleção múltipla, pressione e segure um arquivo sem extensão e use **Desmarcar arquivos sem extensão** para desmarcar esse grupo ou **Inverter arquivos sem extensão** para alternar sua seleção na pasta atual, inclusive entre os arquivos ocultos pela busca. Durante a seleção múltipla, pressione e segure um arquivo e toque em **Desmarcar mesma extensão** ou **Inverter mesma extensão**. A inversão desmarca os selecionados e marca os demais arquivos com a mesma extensão. Essas ações abrangem a pasta atual, incluindo os arquivos ocultos pela busca, e preservam a seleção das outras extensões.
