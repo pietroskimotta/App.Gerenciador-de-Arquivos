@@ -91,6 +91,15 @@ final class Glyph extends View {
                 canvas.drawCircle(10, 10, 5.5f, paint);
                 canvas.drawLine(14, 14, 19.5f, 19.5f, paint);
                 break;
+            case "up":
+            case "down":
+                boolean up = "up".equals(kind);
+                float tip = up ? 5 : 19;
+                float shoulders = up ? 10 : 14;
+                canvas.drawLine(12, tip, 12, up ? 19 : 5, paint);
+                canvas.drawLine(12, tip, 7, shoulders, paint);
+                canvas.drawLine(12, tip, 17, shoulders, paint);
+                break;
             case "close":
                 canvas.drawLine(7, 7, 17, 17, paint);
                 canvas.drawLine(17, 7, 7, 17, paint);

@@ -18,6 +18,7 @@ Se o seletor do Android mostrar apenas **Recentes**, abra o menu de três pontos
 
 - No menu de três pontos de uma pasta, toque em **Adicionar aos favoritos**.
 - Abra **Favoritos** na barra superior e toque em uma pasta para acessá-la. Use **Favoritar pasta atual** para salvar a pasta aberta.
+- Em **Favoritos**, toque em **Reorganizar** e use as setas para subir ou descer cada pasta. Toque em **Concluir** para voltar à lista. A nova ordem é salva automaticamente.
 - Toque no **×** ao lado de um atalho para removê-lo. Os atalhos ficam salvos entre sessões, inclusive quando você escolhe outra pasta autorizada.
 
 ### Seleção múltipla

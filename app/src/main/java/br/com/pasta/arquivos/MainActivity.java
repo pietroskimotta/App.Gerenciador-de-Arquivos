@@ -696,20 +696,29 @@ public final class MainActivity extends Activity {
             return;
         }
         hideKeyboard();
-        ScrollView scroll = new ScrollView(this);
+        LinearLayout panel = column();
+        padding(panel, 20, 8, 20, 8);
         LinearLayout shortcuts = column();
-        padding(shortcuts, 20, 8, 20, 8);
+        ScrollView scroll = new ScrollView(this);
         scroll.addView(shortcuts);
+
         AlertDialog dialog = new AlertDialog.Builder(this)
             .setTitle("Favoritos")
-            .setView(scroll)
+            .setView(panel)
             .setPositiveButton("Fechar", null)
             .create();
         if (tree != null && !loading && !loadFailed) {
             dialog.setButton(AlertDialog.BUTTON_NEUTRAL, favoriteCurrentAction(),
                 (prompt, which) -> toggleFavorite(null));
         }
-        populateFavorites(shortcuts, dialog);
+        Button orderButton = button("Reorganizar", false, () -> {});
+        LinearLayout.LayoutParams orderSize = dimensions(-2, 48);
+        orderSize.gravity = Gravity.END;
+        panel.addView(orderButton, orderSize);
+        panel.addView(scroll, dimensions(-1, -2));
+        orderButton.setOnClickListener(view ->
+            populateFavorites(shortcuts, dialog, orderButton, !orderButton.isSelected()));
+        populateFavorites(shortcuts, dialog, orderButton, false);
         dialog.show();
     }
 
@@ -717,7 +726,11 @@ public final class MainActivity extends Activity {
         return favorites.containsKey(current().uri) ? "Remover pasta atual" : "Favoritar pasta atual";
     }
 
-    private void populateFavorites(LinearLayout shortcuts, AlertDialog dialog) {
+    private void populateFavorites(LinearLayout shortcuts, AlertDialog dialog, Button orderButton,
+                                   boolean reordering) {
+        orderButton.setVisibility(favorites.size() > 1 ? View.VISIBLE : View.GONE);
+        orderButton.setSelected(reordering);
+        orderButton.setText(reordering ? "Concluir" : "Reorganizar");
         shortcuts.removeAllViews();
         if (favorites.isEmpty()) {
             TextView empty = label("Nenhuma pasta favorita. Use o menu de uma pasta para favoritá-la.",
@@ -749,19 +762,60 @@ public final class MainActivity extends Activity {
             link.setFocusable(true);
             link.setContentDescription(location.isEmpty() ? "Abrir pasta " + folder.name
                 : "Abrir pasta " + folder.name + ", " + location);
-            link.setOnClickListener(view -> openFavorite(favorite, dialog));
             shortcut.addView(link, new LinearLayout.LayoutParams(0, -2, 1));
-            Glyph remove = iconButton("close", "Remover " + folder.name + " dos favoritos", () -> {
-                removeFavorite(folder.uri);
-                populateFavorites(shortcuts, dialog);
-                Button currentAction = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
-                if (currentAction.getVisibility() == View.VISIBLE) {
-                    currentAction.setText(favoriteCurrentAction());
-                }
-            });
-            shortcut.addView(remove, dimensions(48, 48));
+            if (reordering) {
+                link.setContentDescription(folder.name);
+                int index = shortcuts.getChildCount();
+                addFavoriteArrow(shortcut, "up", "Subir " + folder.name, index > 0, () ->
+                    moveFavorite(shortcuts, dialog, orderButton, index, index - 1));
+                addFavoriteArrow(shortcut, "down", "Descer " + folder.name, index < favorites.size() - 1, () ->
+                    moveFavorite(shortcuts, dialog, orderButton, index, index + 1));
+            } else {
+                link.setOnClickListener(view -> openFavorite(favorite, dialog));
+                Glyph remove = iconButton("close", "Remover " + folder.name + " dos favoritos", () -> {
+                    removeFavorite(folder.uri);
+                    populateFavorites(shortcuts, dialog, orderButton, false);
+                    Button currentAction = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+                    if (currentAction.getVisibility() == View.VISIBLE) {
+                        currentAction.setText(favoriteCurrentAction());
+                    }
+                });
+                shortcut.addView(remove, dimensions(48, 48));
+            }
             add(shortcuts, shortcut, -1, -2, 6);
         }
+    }
+
+    private void addFavoriteArrow(LinearLayout row, String icon, String description,
+                                  boolean enabled, Runnable action) {
+        Glyph arrow = iconButton(icon, description, action);
+        arrow.setEnabled(enabled);
+        arrow.setAlpha(enabled ? 1f : 0.35f);
+        row.addView(arrow, dimensions(48, 48));
+    }
+
+    private void moveFavorite(LinearLayout shortcuts, AlertDialog dialog, Button orderButton,
+                              int from, int to) {
+        if (to < 0 || to >= favorites.size()) {
+            return;
+        }
+        List<Favorite> ordered = new ArrayList<>(favorites.values());
+        Collections.swap(ordered, from, to);
+        favorites.clear();
+        for (Favorite favorite : ordered) {
+            favorites.put(favorite.folder().uri, favorite);
+        }
+        saveFavorites();
+        populateFavorites(shortcuts, dialog, orderButton, true);
+
+        View moved = shortcuts.getChildAt(to);
+        moved.post(() -> {
+            android.graphics.Rect bounds = new android.graphics.Rect();
+            moved.getDrawingRect(bounds);
+            moved.requestRectangleOnScreen(bounds);
+        });
+        shortcuts.announceForAccessibility(ordered.get(to).folder().name + ", posição " + (to + 1)
+            + " de " + ordered.size());
     }
 
     private void openFavorite(Favorite favorite, AlertDialog dialog) {
