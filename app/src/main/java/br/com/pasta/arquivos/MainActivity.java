@@ -55,6 +55,7 @@ import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 public final class MainActivity extends Activity {
@@ -802,6 +803,10 @@ public final class MainActivity extends Activity {
             boolean hasExtension = !extension.isEmpty();
             names.add(hasExtension ? "Selecionar mesma extensão" : "Selecionar arquivos sem extensão");
             actions.add(() -> selectMatchingExtension(entries, extension));
+            if (hasExtension) {
+                names.add("Selecionar arquivos com extensão");
+                actions.add(() -> selectMatchingFiles(entries, item -> !fileExtension(item.name).isEmpty()));
+            }
             if (!normalized(query.trim()).isEmpty()) {
                 names.add(hasExtension ? "Selecionar resultados da mesma extensão"
                     : "Selecionar resultados sem extensão");
@@ -1085,12 +1090,16 @@ public final class MainActivity extends Activity {
     }
 
     private void selectMatchingExtension(List<Documents.Entry> items, String extension) {
+        selectMatchingFiles(items, entry -> matchesExtension(entry, extension));
+    }
+
+    private void selectMatchingFiles(List<Documents.Entry> items, Predicate<Documents.Entry> matches) {
         if (loading || loadFailed || working) {
             return;
         }
         hideKeyboard();
         selected.clear();
-        selectFiles(filesWithExtension(items, extension));
+        selectFiles(items.stream().filter(matches).collect(Collectors.toList()));
     }
 
     private List<Documents.Entry> filesWithExtension(List<Documents.Entry> items, String extension) {
