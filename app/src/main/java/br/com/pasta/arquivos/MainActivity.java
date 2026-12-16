@@ -806,6 +806,9 @@ public final class MainActivity extends Activity {
                     names.add("Selecionar resultados da mesma extensão");
                     actions.add(() -> selectMatchingExtension(visible, extension));
                 }
+            } else {
+                names.add("Selecionar arquivos sem extensão");
+                actions.add(() -> selectMatchingExtension(entries, extension));
             }
         }
         if (normalFile) {
