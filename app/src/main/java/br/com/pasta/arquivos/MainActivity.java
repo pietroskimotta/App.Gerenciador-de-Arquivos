@@ -799,16 +799,13 @@ public final class MainActivity extends Activity {
             names.add("Selecionar arquivos");
             actions.add(() -> toggleSelection(entry));
             String extension = fileExtension(entry.name);
-            if (!extension.isEmpty()) {
-                names.add("Selecionar mesma extensão");
-                actions.add(() -> selectMatchingExtension(entries, extension));
-                if (!normalized(query.trim()).isEmpty()) {
-                    names.add("Selecionar resultados da mesma extensão");
-                    actions.add(() -> selectMatchingExtension(visible, extension));
-                }
-            } else {
-                names.add("Selecionar arquivos sem extensão");
-                actions.add(() -> selectMatchingExtension(entries, extension));
+            boolean hasExtension = !extension.isEmpty();
+            names.add(hasExtension ? "Selecionar mesma extensão" : "Selecionar arquivos sem extensão");
+            actions.add(() -> selectMatchingExtension(entries, extension));
+            if (!normalized(query.trim()).isEmpty()) {
+                names.add(hasExtension ? "Selecionar resultados da mesma extensão"
+                    : "Selecionar resultados sem extensão");
+                actions.add(() -> selectMatchingExtension(visible, extension));
             }
         }
         if (normalFile) {
