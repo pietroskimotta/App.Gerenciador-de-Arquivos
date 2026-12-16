@@ -1037,31 +1037,36 @@ public final class MainActivity extends Activity {
         }
 
         hideKeyboard();
-        String toggle = selected.contains(entry.uri) ? "Desmarcar arquivo" : "Selecionar arquivo";
-        boolean hasMatchingSelection = entries.stream().anyMatch(item ->
-            selected.contains(item.uri) && matchesExtension(item, extension));
-        String[] options = hasMatchingSelection
-            ? new String[]{toggle, "Desmarcar mesma extensão", "Inverter mesma extensão"}
-            : new String[]{toggle, "Inverter mesma extensão"};
+        List<String> options = new ArrayList<>();
+        List<Runnable> commands = new ArrayList<>();
+        options.add(selected.contains(entry.uri) ? "Desmarcar arquivo" : "Selecionar arquivo");
+        commands.add(() -> toggleSelection(entry));
+        if (hasSelectedExtension(entries, extension)) {
+            options.add("Desmarcar mesma extensão");
+            commands.add(() -> deselectMatchingExtension(entries, extension));
+        }
+        if (!normalized(query.trim()).isEmpty() && hasSelectedExtension(visible, extension)) {
+            options.add("Desmarcar resultados da mesma extensão");
+            commands.add(() -> deselectMatchingExtension(visible, extension));
+        }
+        options.add("Inverter mesma extensão");
+        commands.add(() -> invertFiles(filesWithExtension(entries, extension)));
+
         new AlertDialog.Builder(this).setTitle(entry.name)
-            .setItems(options, (dialog, index) -> {
-                if (index == 0) {
-                    toggleSelection(entry);
-                } else if (index == 1 && hasMatchingSelection) {
-                    deselectMatchingExtension(extension);
-                } else {
-                    invertFiles(filesWithExtension(entries, extension));
-                }
-            })
+            .setItems(options.toArray(new String[0]), (dialog, index) -> commands.get(index).run())
             .setNegativeButton("Cancelar", null)
             .show();
     }
 
-    private void deselectMatchingExtension(String extension) {
+    private boolean hasSelectedExtension(List<Documents.Entry> items, String extension) {
+        return items.stream().anyMatch(item -> selected.contains(item.uri) && matchesExtension(item, extension));
+    }
+
+    private void deselectMatchingExtension(List<Documents.Entry> items, String extension) {
         if (loading || loadFailed || working) {
             return;
         }
-        for (Documents.Entry entry : entries) {
+        for (Documents.Entry entry : items) {
             if (matchesExtension(entry, extension)) {
                 selected.remove(entry.uri);
             }
