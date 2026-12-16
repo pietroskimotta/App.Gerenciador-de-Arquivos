@@ -1036,10 +1036,6 @@ public final class MainActivity extends Activity {
         String extension = fileExtension(entry.name);
         boolean hasExtension = !extension.isEmpty();
         boolean hasMatchingSelection = hasSelectedExtension(entries, extension);
-        if (!hasExtension && !hasMatchingSelection) {
-            toggleSelection(entry);
-            return;
-        }
 
         hideKeyboard();
         List<String> options = new ArrayList<>();
@@ -1050,18 +1046,16 @@ public final class MainActivity extends Activity {
             options.add(hasExtension ? "Desmarcar mesma extensão" : "Desmarcar arquivos sem extensão");
             commands.add(() -> deselectMatchingExtension(entries, extension));
         }
-        if (hasExtension) {
-            boolean searching = !normalized(query.trim()).isEmpty();
-            if (searching && hasSelectedExtension(visible, extension)) {
-                options.add("Desmarcar resultados da mesma extensão");
-                commands.add(() -> deselectMatchingExtension(visible, extension));
-            }
-            options.add("Inverter mesma extensão");
-            commands.add(() -> invertFiles(filesWithExtension(entries, extension)));
-            if (searching) {
-                options.add("Inverter resultados da mesma extensão");
-                commands.add(() -> invertFiles(filesWithExtension(visible, extension)));
-            }
+        boolean searchingByExtension = hasExtension && !normalized(query.trim()).isEmpty();
+        if (searchingByExtension && hasSelectedExtension(visible, extension)) {
+            options.add("Desmarcar resultados da mesma extensão");
+            commands.add(() -> deselectMatchingExtension(visible, extension));
+        }
+        options.add(hasExtension ? "Inverter mesma extensão" : "Inverter arquivos sem extensão");
+        commands.add(() -> invertFiles(filesWithExtension(entries, extension)));
+        if (searchingByExtension) {
+            options.add("Inverter resultados da mesma extensão");
+            commands.add(() -> invertFiles(filesWithExtension(visible, extension)));
         }
 
         new AlertDialog.Builder(this).setTitle(entry.name)
