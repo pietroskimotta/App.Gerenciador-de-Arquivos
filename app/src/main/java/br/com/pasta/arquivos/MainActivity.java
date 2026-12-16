@@ -713,14 +713,28 @@ public final class MainActivity extends Activity {
         }
         FavoriteDrag drag = new FavoriteDrag(scroll, shortcuts, dp(32), dp(6), shape(0x225141AD, 13));
         dialog.setOnDismissListener(closedDialog -> drag.clear());
+        LinearLayout actions = row();
+        actions.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        Button sortButton = button("Ordenar de A a Z", false, () -> {});
         Button orderButton = button("Reorganizar", false, () -> {});
+        actions.addView(sortButton, dimensions(-2, 48));
         LinearLayout.LayoutParams orderSize = dimensions(-2, 48);
-        orderSize.gravity = Gravity.END;
-        panel.addView(orderButton, orderSize);
+        orderSize.leftMargin = dp(8);
+        actions.addView(orderButton, orderSize);
+        panel.addView(actions, dimensions(-1, -2));
         panel.addView(scroll, dimensions(-1, -2));
+
+        sortButton.setOnClickListener(view -> {
+            List<Favorite> ordered = new ArrayList<>(favorites.values());
+            ordered.sort(Comparator.comparing(favorite -> favorite.folder().name, nameCollator()));
+            saveFavoriteOrder(ordered);
+            populateFavorites(shortcuts, dialog, orderButton, sortButton, drag, false);
+            scroll.scrollTo(0, 0);
+            toast("Favoritos ordenados de A a Z.");
+        });
         orderButton.setOnClickListener(view ->
-            populateFavorites(shortcuts, dialog, orderButton, drag, !orderButton.isSelected()));
-        populateFavorites(shortcuts, dialog, orderButton, drag, false);
+            populateFavorites(shortcuts, dialog, orderButton, sortButton, drag, !orderButton.isSelected()));
+        populateFavorites(shortcuts, dialog, orderButton, sortButton, drag, false);
         dialog.show();
     }
 
@@ -729,7 +743,8 @@ public final class MainActivity extends Activity {
     }
 
     private void populateFavorites(LinearLayout shortcuts, AlertDialog dialog, Button orderButton,
-                                   FavoriteDrag drag, boolean reordering) {
+                                   Button sortButton, FavoriteDrag drag, boolean reordering) {
+        sortButton.setVisibility(!reordering && favorites.size() > 1 ? View.VISIBLE : View.GONE);
         orderButton.setVisibility(favorites.size() > 1 ? View.VISIBLE : View.GONE);
         orderButton.setSelected(reordering);
         orderButton.setText(reordering ? "Concluir" : "Reorganizar");
@@ -769,7 +784,7 @@ public final class MainActivity extends Activity {
             if (reordering) {
                 link.setContentDescription("Segure e arraste " + folder.name);
                 int index = shortcuts.getChildCount();
-                Runnable refresh = () -> populateFavorites(shortcuts, dialog, orderButton, drag, true);
+                Runnable refresh = () -> populateFavorites(shortcuts, dialog, orderButton, sortButton, drag, true);
                 link.setOnLongClickListener(view -> drag.start(view, index, target ->
                     moveFavorite(shortcuts, index, target, refresh)));
                 addFavoriteArrow(shortcut, "up", "Subir " + folder.name, index > 0, () ->
@@ -780,7 +795,7 @@ public final class MainActivity extends Activity {
                 link.setOnClickListener(view -> openFavorite(favorite, dialog));
                 Glyph remove = iconButton("close", "Remover " + folder.name + " dos favoritos", () -> {
                     removeFavorite(folder.uri);
-                    populateFavorites(shortcuts, dialog, orderButton, drag, false);
+                    populateFavorites(shortcuts, dialog, orderButton, sortButton, drag, false);
                     Button currentAction = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
                     if (currentAction.getVisibility() == View.VISIBLE) {
                         currentAction.setText(favoriteCurrentAction());
@@ -807,11 +822,7 @@ public final class MainActivity extends Activity {
         List<Favorite> ordered = new ArrayList<>(favorites.values());
         Favorite movedFavorite = ordered.remove(from);
         ordered.add(to, movedFavorite);
-        favorites.clear();
-        for (Favorite favorite : ordered) {
-            favorites.put(favorite.folder().uri, favorite);
-        }
-        saveFavorites();
+        saveFavoriteOrder(ordered);
         refresh.run();
 
         View moved = shortcuts.getChildAt(to);
@@ -822,6 +833,14 @@ public final class MainActivity extends Activity {
         });
         shortcuts.announceForAccessibility(movedFavorite.folder().name + ", posição " + (to + 1)
             + " de " + ordered.size());
+    }
+
+    private void saveFavoriteOrder(List<Favorite> ordered) {
+        favorites.clear();
+        for (Favorite favorite : ordered) {
+            favorites.put(favorite.folder().uri, favorite);
+        }
+        saveFavorites();
     }
 
     private void openFavorite(Favorite favorite, AlertDialog dialog) {
@@ -972,8 +991,7 @@ public final class MainActivity extends Activity {
             }
         }
 
-        Collator collator = Collator.getInstance(PORTUGUESE);
-        collator.setStrength(Collator.PRIMARY);
+        Collator collator = nameCollator();
         Comparator<Documents.Entry> byName = (first, second) -> collator.compare(first.name, second.name);
         Comparator<Documents.Entry> order = Comparator.comparing(entry -> !entry.folder());
         if (sort == 1) {
@@ -996,6 +1014,12 @@ public final class MainActivity extends Activity {
             list.setVisibility(View.VISIBLE);
         }
         updateActions();
+    }
+
+    private static Collator nameCollator() {
+        Collator collator = Collator.getInstance(PORTUGUESE);
+        collator.setStrength(Collator.PRIMARY);
+        return collator;
     }
 
     private String normalized(String value) {
