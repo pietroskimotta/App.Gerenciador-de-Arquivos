@@ -135,7 +135,8 @@ public final class MainActivity extends Activity {
         NAME_ASC("Ordenar de A a Z", "Favoritos ordenados de A a Z."),
         NAME_DESC("Ordenar de Z a A", "Favoritos ordenados de Z a A."),
         RECENT("Mais recentes primeiro", "Favoritos ordenados do mais recente ao mais antigo."),
-        OLDEST("Mais antigos primeiro", "Favoritos ordenados do mais antigo ao mais recente.");
+        OLDEST("Mais antigos primeiro", "Favoritos ordenados do mais antigo ao mais recente."),
+        LAST_ACCESS("Último acesso mais recente", "Favoritos ordenados pelo último acesso.");
 
         final String label;
         final String confirmation;
@@ -150,11 +151,13 @@ public final class MainActivity extends Activity {
         final Uri tree;
         final List<Crumb> path;
         final long addedAt;
+        long lastAccessedAt;
 
-        Favorite(Uri tree, List<Crumb> path, long addedAt) {
+        Favorite(Uri tree, List<Crumb> path, long addedAt, long lastAccessedAt) {
             this.tree = tree;
             this.path = copyPath(path);
             this.addedAt = addedAt;
+            this.lastAccessedAt = lastAccessedAt;
         }
 
         Crumb folder() {
@@ -608,7 +611,7 @@ public final class MainActivity extends Activity {
         selected.clear();
         query = "";
         render();
-        load();
+        load(true);
     }
 
     private UriPermission grantFor(Uri target) {
@@ -655,7 +658,8 @@ public final class MainActivity extends Activity {
                     savedPath.add(new Crumb(Uri.parse(crumb.getString("uri")), crumb.getString("name")));
                 }
                 if (!savedPath.isEmpty()) {
-                    Favorite favorite = new Favorite(savedTree, savedPath, item.optLong("addedAt", 0L));
+                    Favorite favorite = new Favorite(savedTree, savedPath, item.optLong("addedAt", 0L),
+                        item.optLong("lastAccessedAt", 0L));
                     favorites.put(favorite.folder().uri, favorite);
                 }
             }
@@ -671,6 +675,7 @@ public final class MainActivity extends Activity {
                 JSONObject item = new JSONObject();
                 item.put("tree", favorite.tree.toString());
                 item.put("addedAt", favorite.addedAt);
+                item.put("lastAccessedAt", favorite.lastAccessedAt);
                 JSONArray crumbs = new JSONArray();
                 for (Crumb crumb : favorite.path) {
                     JSONObject part = new JSONObject();
@@ -696,7 +701,7 @@ public final class MainActivity extends Activity {
             if (child != null) {
                 favoritePath.add(new Crumb(child.uri, child.name));
             }
-            favorites.put(uri, new Favorite(tree, favoritePath, System.currentTimeMillis()));
+            favorites.put(uri, new Favorite(tree, favoritePath, System.currentTimeMillis(), 0L));
             saveFavorites();
             toast("Pasta adicionada aos favoritos.");
         }
@@ -768,7 +773,9 @@ public final class MainActivity extends Activity {
 
     private void sortFavorites(FavoriteSort sort) {
         List<Favorite> ordered = new ArrayList<>(favorites.values());
-        if (sort == FavoriteSort.RECENT || sort == FavoriteSort.OLDEST) {
+        if (sort == FavoriteSort.LAST_ACCESS) {
+            ordered.sort(Comparator.comparingLong((Favorite favorite) -> favorite.lastAccessedAt).reversed());
+        } else if (sort == FavoriteSort.RECENT || sort == FavoriteSort.OLDEST) {
             // Favorites saved before dates were recorded have addedAt = 0.
             Comparator<Favorite> byDate = Comparator.comparingLong(favorite -> favorite.addedAt);
             ordered.sort(sort == FavoriteSort.RECENT ? byDate.reversed() : byDate);
@@ -919,7 +926,7 @@ public final class MainActivity extends Activity {
         loading = true;
         search.setText("");
         refreshBreadcrumbs();
-        load();
+        load(true);
     }
 
     private void refreshBreadcrumbs() {
@@ -952,7 +959,28 @@ public final class MainActivity extends Activity {
         breadcrumbScroll.post(() -> breadcrumbScroll.fullScroll(View.FOCUS_RIGHT));
     }
 
+    private void recordFavoriteAccess(Uri folder) {
+        long accessedAt = System.currentTimeMillis();
+        String documentId = DocumentsContract.getDocumentId(folder);
+        boolean changed = false;
+        for (Favorite favorite : favorites.values()) {
+            Uri shortcut = favorite.folder().uri;
+            if (folder.getAuthority().equals(shortcut.getAuthority())
+                    && documentId.equals(DocumentsContract.getDocumentId(shortcut))) {
+                favorite.lastAccessedAt = accessedAt;
+                changed = true;
+            }
+        }
+        if (changed) {
+            saveFavorites();
+        }
+    }
+
     private void load() {
+        load(false);
+    }
+
+    private void load(boolean recordAccess) {
         int version = ++listingVersion;
         Uri folder = current().uri;
         Uri root = path.get(0).uri;
@@ -971,6 +999,9 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     if (closed || version != listingVersion) {
                         return;
+                    }
+                    if (recordAccess) {
+                        recordFavoriteAccess(folder);
                     }
                     path.get(0).name = rootEntry.name;
                     current().name = folderEntry.name;
