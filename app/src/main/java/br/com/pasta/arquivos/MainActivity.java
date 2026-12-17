@@ -138,7 +138,8 @@ public final class MainActivity extends Activity {
         OLDEST("Mais antigos primeiro", "Favoritos ordenados do mais antigo ao mais recente."),
         LAST_ACCESS_RECENT("Último acesso mais recente", "Favoritos ordenados pelo último acesso."),
         LAST_ACCESS_OLDEST("Último acesso mais antigo", "Favoritos ordenados do último acesso mais antigo ao mais recente."),
-        MOST_ACCESSED("Mais acessadas primeiro", "Favoritos ordenados pela frequência de acesso.");
+        MOST_ACCESSED("Mais acessadas primeiro", "Favoritos ordenados pela frequência de acesso."),
+        LEAST_ACCESSED("Menos acessadas primeiro", "Favoritos ordenados das menos acessadas às mais acessadas.");
 
         final String label;
         final String confirmation;
@@ -778,8 +779,9 @@ public final class MainActivity extends Activity {
 
     private void sortFavorites(FavoriteSort sort) {
         List<Favorite> ordered = new ArrayList<>(favorites.values());
-        if (sort == FavoriteSort.MOST_ACCESSED) {
-            ordered.sort(Comparator.comparingLong((Favorite favorite) -> favorite.accessCount).reversed());
+        if (sort == FavoriteSort.MOST_ACCESSED || sort == FavoriteSort.LEAST_ACCESSED) {
+            Comparator<Favorite> byFrequency = Comparator.comparingLong(favorite -> favorite.accessCount);
+            ordered.sort(sort == FavoriteSort.MOST_ACCESSED ? byFrequency.reversed() : byFrequency);
         } else if (sort == FavoriteSort.LAST_ACCESS_RECENT || sort == FavoriteSort.LAST_ACCESS_OLDEST) {
             Comparator<Favorite> byAccess = Comparator.comparingLong(favorite -> favorite.lastAccessedAt);
             ordered.sort(Comparator.comparing((Favorite favorite) -> favorite.lastAccessedAt == 0L)
