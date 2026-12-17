@@ -137,7 +137,8 @@ public final class MainActivity extends Activity {
         RECENT("Mais recentes primeiro", "Favoritos ordenados do mais recente ao mais antigo."),
         OLDEST("Mais antigos primeiro", "Favoritos ordenados do mais antigo ao mais recente."),
         LAST_ACCESS_RECENT("Último acesso mais recente", "Favoritos ordenados pelo último acesso."),
-        LAST_ACCESS_OLDEST("Último acesso mais antigo", "Favoritos ordenados do último acesso mais antigo ao mais recente.");
+        LAST_ACCESS_OLDEST("Último acesso mais antigo", "Favoritos ordenados do último acesso mais antigo ao mais recente."),
+        MOST_ACCESSED("Mais acessadas primeiro", "Favoritos ordenados pela frequência de acesso.");
 
         final String label;
         final String confirmation;
@@ -153,12 +154,14 @@ public final class MainActivity extends Activity {
         final List<Crumb> path;
         final long addedAt;
         long lastAccessedAt;
+        long accessCount;
 
-        Favorite(Uri tree, List<Crumb> path, long addedAt, long lastAccessedAt) {
+        Favorite(Uri tree, List<Crumb> path, long addedAt, long lastAccessedAt, long accessCount) {
             this.tree = tree;
             this.path = copyPath(path);
             this.addedAt = addedAt;
             this.lastAccessedAt = lastAccessedAt;
+            this.accessCount = accessCount;
         }
 
         Crumb folder() {
@@ -660,7 +663,7 @@ public final class MainActivity extends Activity {
                 }
                 if (!savedPath.isEmpty()) {
                     Favorite favorite = new Favorite(savedTree, savedPath, item.optLong("addedAt", 0L),
-                        item.optLong("lastAccessedAt", 0L));
+                        item.optLong("lastAccessedAt", 0L), item.optLong("accessCount", 0L));
                     favorites.put(favorite.folder().uri, favorite);
                 }
             }
@@ -677,6 +680,7 @@ public final class MainActivity extends Activity {
                 item.put("tree", favorite.tree.toString());
                 item.put("addedAt", favorite.addedAt);
                 item.put("lastAccessedAt", favorite.lastAccessedAt);
+                item.put("accessCount", favorite.accessCount);
                 JSONArray crumbs = new JSONArray();
                 for (Crumb crumb : favorite.path) {
                     JSONObject part = new JSONObject();
@@ -702,7 +706,7 @@ public final class MainActivity extends Activity {
             if (child != null) {
                 favoritePath.add(new Crumb(child.uri, child.name));
             }
-            favorites.put(uri, new Favorite(tree, favoritePath, System.currentTimeMillis(), 0L));
+            favorites.put(uri, new Favorite(tree, favoritePath, System.currentTimeMillis(), 0L, 0L));
             saveFavorites();
             toast("Pasta adicionada aos favoritos.");
         }
@@ -774,7 +778,9 @@ public final class MainActivity extends Activity {
 
     private void sortFavorites(FavoriteSort sort) {
         List<Favorite> ordered = new ArrayList<>(favorites.values());
-        if (sort == FavoriteSort.LAST_ACCESS_RECENT || sort == FavoriteSort.LAST_ACCESS_OLDEST) {
+        if (sort == FavoriteSort.MOST_ACCESSED) {
+            ordered.sort(Comparator.comparingLong((Favorite favorite) -> favorite.accessCount).reversed());
+        } else if (sort == FavoriteSort.LAST_ACCESS_RECENT || sort == FavoriteSort.LAST_ACCESS_OLDEST) {
             Comparator<Favorite> byAccess = Comparator.comparingLong(favorite -> favorite.lastAccessedAt);
             ordered.sort(Comparator.comparing((Favorite favorite) -> favorite.lastAccessedAt == 0L)
                 .thenComparing(sort == FavoriteSort.LAST_ACCESS_RECENT ? byAccess.reversed() : byAccess));
@@ -971,6 +977,7 @@ public final class MainActivity extends Activity {
             if (folder.getAuthority().equals(shortcut.getAuthority())
                     && documentId.equals(DocumentsContract.getDocumentId(shortcut))) {
                 favorite.lastAccessedAt = accessedAt;
+                favorite.accessCount++;
                 changed = true;
             }
         }
