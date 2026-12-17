@@ -143,7 +143,8 @@ public final class MainActivity extends Activity {
         LAST_ACCESS_OLDEST("Último acesso mais antigo", "Favoritos ordenados do último acesso mais antigo ao mais recente."),
         MOST_ACCESSED("Mais acessadas primeiro", "Favoritos ordenados pela frequência de acesso."),
         LEAST_ACCESSED("Menos acessadas primeiro", "Favoritos ordenados das menos acessadas às mais acessadas."),
-        LARGEST("Maiores primeiro", "Favoritos ordenados por tamanho.");
+        LARGEST("Maiores primeiro", "Favoritos ordenados por tamanho."),
+        SMALLEST("Menores primeiro", "Favoritos ordenados das menores às maiores.");
 
         final String label;
         final String confirmation;
@@ -766,8 +767,8 @@ public final class MainActivity extends Activity {
             scroll.scrollTo(0, 0);
         };
         sortButton.setOnClickListener(view -> showFavoriteSortOptions(view, sort -> {
-            if (sort == FavoriteSort.LARGEST) {
-                sortFavoritesBySize(dialog, refresh);
+            if (sort == FavoriteSort.LARGEST || sort == FavoriteSort.SMALLEST) {
+                sortFavoritesBySize(sort, dialog, refresh);
             } else {
                 sortFavorites(sort);
                 refresh.run();
@@ -791,7 +792,7 @@ public final class MainActivity extends Activity {
         menu.show();
     }
 
-    private void sortFavoritesBySize(AlertDialog favoritesDialog, Runnable refresh) {
+    private void sortFavoritesBySize(FavoriteSort sort, AlertDialog favoritesDialog, Runnable refresh) {
         List<Favorite> ordered = new ArrayList<>(favorites.values());
         CancellationSignal signal = new CancellationSignal();
         AlertDialog progress = new AlertDialog.Builder(this)
@@ -823,8 +824,10 @@ public final class MainActivity extends Activity {
                     Log.w("Pasta", "Could not calculate favorite folder size", failure);
                 }
             }
-            ordered.sort(Comparator.comparingLong((Favorite favorite) ->
-                sizes.getOrDefault(favorite.folder().uri, -1L)).reversed());
+            Comparator<Favorite> bySize = Comparator.comparingLong(favorite ->
+                sizes.getOrDefault(favorite.folder().uri, 0L));
+            ordered.sort(Comparator.comparing((Favorite favorite) -> !sizes.containsKey(favorite.folder().uri))
+                .thenComparing(sort == FavoriteSort.LARGEST ? bySize.reversed() : bySize));
 
             runOnUiThread(() -> {
                 if (closed || !progress.isShowing()) {
@@ -834,7 +837,7 @@ public final class MainActivity extends Activity {
                 if (favoritesDialog.isShowing()) {
                     saveFavoriteOrder(ordered);
                     refresh.run();
-                    toast(sizes.size() == ordered.size() ? FavoriteSort.LARGEST.confirmation
+                    toast(sizes.size() == ordered.size() ? sort.confirmation
                         : "Pastas com tamanho indisponível ficaram no fim.");
                 }
             });
