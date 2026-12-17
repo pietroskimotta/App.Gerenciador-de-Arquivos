@@ -136,7 +136,8 @@ public final class MainActivity extends Activity {
         NAME_DESC("Ordenar de Z a A", "Favoritos ordenados de Z a A."),
         RECENT("Mais recentes primeiro", "Favoritos ordenados do mais recente ao mais antigo."),
         OLDEST("Mais antigos primeiro", "Favoritos ordenados do mais antigo ao mais recente."),
-        LAST_ACCESS("Último acesso mais recente", "Favoritos ordenados pelo último acesso.");
+        LAST_ACCESS_RECENT("Último acesso mais recente", "Favoritos ordenados pelo último acesso."),
+        LAST_ACCESS_OLDEST("Último acesso mais antigo", "Favoritos ordenados do último acesso mais antigo ao mais recente.");
 
         final String label;
         final String confirmation;
@@ -773,8 +774,10 @@ public final class MainActivity extends Activity {
 
     private void sortFavorites(FavoriteSort sort) {
         List<Favorite> ordered = new ArrayList<>(favorites.values());
-        if (sort == FavoriteSort.LAST_ACCESS) {
-            ordered.sort(Comparator.comparingLong((Favorite favorite) -> favorite.lastAccessedAt).reversed());
+        if (sort == FavoriteSort.LAST_ACCESS_RECENT || sort == FavoriteSort.LAST_ACCESS_OLDEST) {
+            Comparator<Favorite> byAccess = Comparator.comparingLong(favorite -> favorite.lastAccessedAt);
+            ordered.sort(Comparator.comparing((Favorite favorite) -> favorite.lastAccessedAt == 0L)
+                .thenComparing(sort == FavoriteSort.LAST_ACCESS_RECENT ? byAccess.reversed() : byAccess));
         } else if (sort == FavoriteSort.RECENT || sort == FavoriteSort.OLDEST) {
             // Favorites saved before dates were recorded have addedAt = 0.
             Comparator<Favorite> byDate = Comparator.comparingLong(favorite -> favorite.addedAt);
