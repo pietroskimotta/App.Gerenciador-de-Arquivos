@@ -22,6 +22,7 @@ Se o seletor do Android mostrar apenas **Recentes**, abra o menu de três pontos
 - Em **Ordenar**, escolha **Mais recentes primeiro** ou **Mais antigos primeiro** para usar a data em que cada atalho foi adicionado. Os favoritos de versões que ainda não registravam essa data mantêm a ordem entre si. Eles aparecem no fim em **Mais recentes primeiro** e no início em **Mais antigos primeiro**.
 - Em **Ordenar**, escolha **Último acesso mais recente** ou **Último acesso mais antigo** para ordenar pelo momento em que cada pasta favorita foi aberta com sucesso no PietroFiles. Atalhos sem acesso registrado ficam no fim e mantêm a ordem entre si.
 - Em **Ordenar**, escolha **Mais acessadas primeiro** ou **Menos acessadas primeiro** para ordenar pelo total de vezes que cada pasta favorita foi aberta com sucesso no app. **Menos acessadas primeiro** começa pelas pastas com zero acessos registrados. Pastas com a mesma contagem mantêm a ordem entre si.
+- Em **Ordenar**, escolha **Maiores primeiro** para somar os tamanhos dos arquivos de cada pasta favorita e de suas subpastas. Pastas cujo tamanho total estiver indisponível ficam no fim.
 - Em **Favoritos**, toque em **Reorganizar** e pressione um atalho até poder arrastá-lo. Solte-o sobre a posição desejada ou use as setas para subi-lo ou descê-lo. Toque em **Concluir** para voltar à lista. A nova ordem é salva automaticamente.
 - Toque no **×** ao lado de um atalho para removê-lo. Os atalhos ficam salvos entre sessões, inclusive quando você escolhe outra pasta autorizada.
 

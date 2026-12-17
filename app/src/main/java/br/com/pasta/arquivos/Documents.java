@@ -3,13 +3,16 @@ package br.com.pasta.arquivos;
 import android.content.ContentResolver;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.CancellationSignal;
 import android.provider.DocumentsContract;
 import android.provider.DocumentsContract.Document;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 
 final class Documents {
@@ -90,11 +93,16 @@ final class Documents {
     }
 
     List<Entry> children(Uri parent) throws IOException {
+        return children(parent, null, false);
+    }
+
+    private List<Entry> children(Uri parent, CancellationSignal signal, boolean requireComplete) throws IOException {
         Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(
             parent, DocumentsContract.getDocumentId(parent));
         List<Entry> entries = new ArrayList<>();
-        try (Cursor cursor = resolver.query(children, COLUMNS, null, null, null)) {
-            if (cursor == null || cursor.getExtras().getString(DocumentsContract.EXTRA_ERROR) != null) {
+        try (Cursor cursor = resolver.query(children, COLUMNS, null, null, null, signal)) {
+            if (cursor == null || cursor.getExtras().getString(DocumentsContract.EXTRA_ERROR) != null
+                    || (requireComplete && cursor.getExtras().getBoolean(DocumentsContract.EXTRA_LOADING))) {
                 throw new IOException("Falha ao listar pasta");
             }
             while (cursor.moveToNext()) {
@@ -103,6 +111,34 @@ final class Documents {
             }
         }
         return entries;
+    }
+
+    long folderSize(Uri root, CancellationSignal signal) throws IOException {
+        signal.throwIfCanceled();
+        if (!read(root).folder()) {
+            throw new IOException("Pasta indisponível");
+        }
+        long total = 0L;
+        ArrayDeque<Uri> pending = new ArrayDeque<>();
+        HashSet<Uri> seen = new HashSet<>();
+        pending.push(root);
+        seen.add(root);
+        while (!pending.isEmpty()) {
+            signal.throwIfCanceled();
+            for (Entry child : children(pending.pop(), signal, true)) {
+                if (!seen.add(child.uri)) {
+                    continue;
+                }
+                if (child.folder()) {
+                    pending.push(child.uri);
+                } else if (child.size < 0L) {
+                    throw new IOException("Tamanho indisponível");
+                } else {
+                    total = Math.addExact(total, child.size);
+                }
+            }
+        }
+        return total;
     }
 
     private Entry entry(Cursor cursor, Uri uri) {
