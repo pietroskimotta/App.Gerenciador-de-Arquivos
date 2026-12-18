@@ -87,6 +87,11 @@ final class Glyph extends View {
                     canvas.drawLine(12, 11, 12, 16, paint);
                 }
                 break;
+            case "theme":
+                canvas.drawCircle(12, 12, 8.5f, paint);
+                fill(color);
+                canvas.drawArc(3.5f, 3.5f, 20.5f, 20.5f, -90, 180, true, paint);
+                break;
             case "search":
                 canvas.drawCircle(10, 10, 5.5f, paint);
                 canvas.drawLine(14, 14, 19.5f, 19.5f, paint);
@@ -164,15 +169,15 @@ final class Glyph extends View {
     }
 
     private void drawHero(Canvas canvas) {
-        fill(0xFFDDD3FF);
+        fill(activity.isDarkTheme() ? 0xFF463663 : 0xFFDDD3FF);
         canvas.drawCircle(133, 99, 75, paint);
-        stroke(0xFFB4A5EE, 1.2f);
+        stroke(activity.isDarkTheme() ? 0xFF8A73BC : 0xFFB4A5EE, 1.2f);
         canvas.drawOval(43, 65, 223, 139, paint);
         fill(0xFFC2B3F9);
         canvas.drawCircle(202, 52, 8, paint);
         fill(0xFF9F8AE8);
         canvas.drawCircle(53, 134, 4, paint);
-        fill(0xFFF7F3FF);
+        fill(activity.isDarkTheme() ? 0xFFAB94DC : 0xFFF7F3FF);
         canvas.drawCircle(213, 129, 5, paint);
         stroke(0xFF8E75E1, 2f);
         canvas.drawLine(48, 63, 62, 63, paint);

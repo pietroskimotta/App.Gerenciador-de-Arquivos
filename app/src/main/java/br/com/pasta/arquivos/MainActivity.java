@@ -10,6 +10,7 @@ import android.content.UriPermission;
 import android.content.pm.PackageManager;
 import android.content.pm.ProviderInfo;
 import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -77,13 +78,8 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 public final class MainActivity extends Activity {
-    static final int BG = 0xFFF7F6FC;
-    static final int INK = 0xFF221D3B;
-    static final int MUTED = 0xFF655F7A;
-    static final int ACCENT = 0xFF5141AD;
-    static final int PALE = 0xFFEAE4FF;
-    static final int WHITE = Color.WHITE;
     private static final int PICK_FOLDER = 41;
+    private static final String THEME_PREFERENCE = "appearanceTheme";
     private static final String GROUP_FAVORITES = "groupFavoritesByStorage";
     private static final String SHOW_SECTION_SIZES = "showFavoriteSectionSizes";
     private static final String SHOW_SECTION_FILE_COUNTS = "showFavoriteSectionFileCounts";
@@ -106,6 +102,9 @@ public final class MainActivity extends Activity {
     private AlertDialog favoriteScanProgress;
     private final FavoriteSectionTotals favoriteSectionTotals = new FavoriteSectionTotals();
     private SharedPreferences preferences;
+    private ThemeMode themeMode;
+    private boolean darkTheme;
+    private AppColors colors;
     private Uri tree;
     private Transfer transfer;
     private BatchJob batch;
@@ -141,6 +140,54 @@ public final class MainActivity extends Activity {
     private EditText search;
     private HorizontalScrollView breadcrumbScroll;
     private LinearLayout breadcrumbs;
+
+    private enum ThemeMode {
+        SYSTEM("Sistema"), LIGHT("Claro"), DARK("Escuro");
+
+        final String label;
+
+        ThemeMode(String label) {
+            this.label = label;
+        }
+
+        static ThemeMode fromPreference(String value) {
+            for (ThemeMode mode : values()) {
+                if (mode.name().equals(value)) {
+                    return mode;
+                }
+            }
+            return SYSTEM;
+        }
+
+        boolean isDark(Configuration configuration) {
+            return this == DARK || (this == SYSTEM
+                && (configuration.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES);
+        }
+    }
+
+    private static final class AppColors {
+        final int background;
+        final int surface;
+        final int text;
+        final int secondaryText;
+        final int accent;
+        final int onAccent;
+        final int tint;
+        final int imageTint;
+        final int fileTint;
+
+        AppColors(MainActivity activity, boolean dark) {
+            background = activity.getColor(dark ? R.color.dark_background : R.color.light_background);
+            surface = dark ? activity.getColor(R.color.dark_surface) : Color.WHITE;
+            text = dark ? 0xFFF3EFF9 : 0xFF221D3B;
+            secondaryText = dark ? 0xFFBFB6D1 : 0xFF655F7A;
+            accent = activity.getColor(dark ? R.color.dark_accent : R.color.light_accent);
+            onAccent = dark ? 0xFF241843 : Color.WHITE;
+            tint = dark ? 0xFF322746 : 0xFFEAE4FF;
+            imageTint = dark ? 0xFF223A34 : 0xFFE3F3EE;
+            fileTint = dark ? 0xFF2A2D44 : 0xFFEDF0FA;
+        }
+    }
 
     private static final class Crumb {
         final Uri uri;
@@ -318,11 +365,15 @@ public final class MainActivity extends Activity {
 
     @Override
     public void onCreate(Bundle state) {
+        preferences = getSharedPreferences("pasta", MODE_PRIVATE);
+        themeMode = ThemeMode.fromPreference(preferences.getString(THEME_PREFERENCE, ThemeMode.SYSTEM.name()));
+        darkTheme = themeMode.isDark(getResources().getConfiguration());
+        setTheme(darkTheme ? R.style.AppThemeDark : R.style.AppThemeLight);
         super.onCreate(state);
+        colors = new AppColors(this, darkTheme);
         documents = new Documents(getContentResolver());
         batch = (BatchJob) getLastNonConfigurationInstance();
         working = batch != null;
-        preferences = getSharedPreferences("pasta", MODE_PRIVATE);
         sort = preferences.getInt("sort", 0);
         loadFavorites();
         String savedTree = preferences.getString("folder", null);
@@ -431,7 +482,7 @@ public final class MainActivity extends Activity {
 
     private void render() {
         screen = column();
-        screen.setBackgroundColor(BG);
+        screen.setBackgroundColor(colors.background);
         screen.setFocusableInTouchMode(true);
         if (Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(false);
@@ -444,7 +495,7 @@ public final class MainActivity extends Activity {
                 if (controller != null) {
                     int lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
                         | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-                    controller.setSystemBarsAppearance(lightBars, lightBars);
+                    controller.setSystemBarsAppearance(darkTheme ? 0 : lightBars, lightBars);
                 }
                 return WindowInsets.CONSUMED;
             });
@@ -453,10 +504,12 @@ public final class MainActivity extends Activity {
         screen.requestFocus();
 
         LinearLayout toolbar = row();
-        padding(toolbar, 22, 0, 14, 0);
-        Glyph logo = new Glyph(this, "folder", WHITE, ACCENT, 12, 22);
+        padding(toolbar, 18, 0, 8, 0);
+        Glyph logo = new Glyph(this, "folder", Color.WHITE, getColor(R.color.light_accent), 12, 22);
         toolbar.addView(logo, dimensions(38, 38));
-        TextView brand = label(getString(R.string.app_name), 22, INK, true);
+        TextView brand = label(getString(R.string.app_name), 20, colors.text, true);
+        brand.setSingleLine(true);
+        brand.setEllipsize(TextUtils.TruncateAt.END);
         padding(brand, 10, 0, 0, 0);
         toolbar.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
         toolbar.addView(button("Favoritos", false, this::showFavorites), dimensions(-2, 44));
@@ -464,6 +517,8 @@ public final class MainActivity extends Activity {
             Glyph change = iconButton("connect", "Escolher outra pasta", this::chooseFolder);
             toolbar.addView(change, dimensions(48, 48));
         }
+        Glyph appearance = iconButton("theme", getString(R.string.theme_title), this::chooseTheme);
+        toolbar.addView(appearance, dimensions(48, 48));
         screen.addView(toolbar, dimensions(-1, 64));
 
         if (tree == null) {
@@ -471,6 +526,35 @@ public final class MainActivity extends Activity {
         } else {
             renderBrowser();
         }
+    }
+
+    private void chooseTheme() {
+        if (working) {
+            toast("Aguarde a operação em andamento.");
+            return;
+        }
+        hideKeyboard();
+        ThemeMode[] modes = ThemeMode.values();
+        CharSequence[] labels = {ThemeMode.SYSTEM.label, ThemeMode.LIGHT.label, ThemeMode.DARK.label};
+        new AlertDialog.Builder(this)
+            .setTitle(R.string.theme_title)
+            .setSingleChoiceItems(labels, themeMode.ordinal(), (dialog, which) -> {
+                ThemeMode choice = modes[which];
+                dialog.dismiss();
+                if (choice != themeMode) {
+                    themeMode = choice;
+                    preferences.edit().putString(THEME_PREFERENCE, choice.name()).apply();
+                    if (choice.isDark(getResources().getConfiguration()) != darkTheme) {
+                        recreate();
+                    }
+                }
+            })
+            .setNegativeButton("Cancelar", null)
+            .show();
+    }
+
+    boolean isDarkTheme() {
+        return darkTheme;
     }
 
     private void renderWelcome() {
@@ -484,12 +568,12 @@ public final class MainActivity extends Activity {
 
         LinearLayout card = column();
         padding(card, 22, 8, 22, 26);
-        card.setBackground(shape(PALE, 30));
-        card.addView(new Glyph(this, "hero", ACCENT, Color.TRANSPARENT, 0, 0), dimensions(-1, 202));
-        TextView title = label("Seus arquivos", 35, INK, true);
+        card.setBackground(shape(colors.tint, 30));
+        card.addView(new Glyph(this, "hero", colors.accent, Color.TRANSPARENT, 0, 0), dimensions(-1, 202));
+        TextView title = label("Seus arquivos", 35, colors.text, true);
         title.setLetterSpacing(-0.045f);
         card.addView(title);
-        TextView description = label("Escolha uma pasta para abrir, buscar e organizar seus arquivos.", 16, MUTED, false);
+        TextView description = label("Escolha uma pasta para abrir, buscar e organizar seus arquivos.", 16, colors.secondaryText, false);
         description.setLineSpacing(dp(3), 1);
         add(card, description, -1, -2, 8);
         Button connect = button("Escolher pasta", true, this::chooseFolder);
@@ -498,8 +582,8 @@ public final class MainActivity extends Activity {
 
         LinearLayout permission = row();
         padding(permission, 8, 0, 8, 0);
-        permission.addView(new Glyph(this, "lock", ACCENT, PALE, 12, 19), dimensions(38, 38));
-        TextView note = label("O Android dá acesso à pasta que você escolher e às subpastas dela.", 14, MUTED, false);
+        permission.addView(new Glyph(this, "lock", colors.accent, colors.tint, 12, 19), dimensions(38, 38));
+        TextView note = label("O Android dá acesso à pasta que você escolher e às subpastas dela.", 14, colors.secondaryText, false);
         padding(note, 12, 0, 0, 0);
         permission.addView(note, new LinearLayout.LayoutParams(0, -2, 1));
         add(page, permission, -1, -2, 20);
@@ -514,7 +598,7 @@ public final class MainActivity extends Activity {
         breadcrumbs = row();
         breadcrumbScroll.addView(breadcrumbs);
         controls.addView(breadcrumbScroll, dimensions(-1, 44));
-        currentTitle = label("", 33, INK, true);
+        currentTitle = label("", 33, colors.text, true);
         currentTitle.setLetterSpacing(-0.04f);
         currentTitle.setMaxLines(2);
         currentTitle.setEllipsize(TextUtils.TruncateAt.END);
@@ -522,13 +606,13 @@ public final class MainActivity extends Activity {
 
         LinearLayout searchBox = row();
         padding(searchBox, 10, 0, 4, 0);
-        searchBox.setBackground(shape(WHITE, 16));
-        searchBox.addView(new Glyph(this, "search", ACCENT, Color.TRANSPARENT, 0, 21), dimensions(28, 48));
+        searchBox.setBackground(shape(colors.surface, 16));
+        searchBox.addView(new Glyph(this, "search", colors.accent, Color.TRANSPARENT, 0, 21), dimensions(28, 48));
         search = new EditText(this);
         search.setSingleLine(true);
         search.setTextSize(15);
-        search.setTextColor(INK);
-        search.setHintTextColor(MUTED);
+        search.setTextColor(colors.text);
+        search.setHintTextColor(colors.secondaryText);
         search.setHint("Buscar nesta pasta");
         search.setInputType(InputType.TYPE_CLASS_TEXT);
         search.setBackgroundColor(Color.TRANSPARENT);
@@ -552,7 +636,7 @@ public final class MainActivity extends Activity {
         add(controls, searchBox, -1, 52, 14);
 
         folderOptions = row();
-        count = label("", 13, MUTED, true);
+        count = label("", 13, colors.secondaryText, true);
         folderOptions.addView(count, new LinearLayout.LayoutParams(0, -2, 1));
         selectSearchResults = button("Selecionar resultados", false, this::selectSearchResults);
         selectSearchResults.setMinimumHeight(dp(48));
@@ -571,7 +655,7 @@ public final class MainActivity extends Activity {
         add(controls, folderOptions, -1, -2, 8);
 
         selectionOptions = column();
-        selectionCount = label("", 15, INK, true);
+        selectionCount = label("", 15, colors.text, true);
         selectionOptions.addView(selectionCount, dimensions(-1, -2));
         selectResultsInSelection = button("Selecionar resultados", false, this::selectSearchResults);
         Button invertResults = button("Inverter resultados", false, this::invertSearchResults);
@@ -624,7 +708,7 @@ public final class MainActivity extends Activity {
 
         transferBar = row();
         padding(transferBar, 12, 2, 5, 2);
-        transferBar.setBackground(shape(PALE, 16));
+        transferBar.setBackground(shape(colors.tint, 16));
         LinearLayout.LayoutParams footer = dimensions(-1, 54);
         footer.setMargins(dp(20), dp(4), dp(20), dp(10));
         screen.addView(transferBar, footer);
@@ -810,7 +894,7 @@ public final class MainActivity extends Activity {
             dialog.setButton(AlertDialog.BUTTON_NEUTRAL, favoriteCurrentAction(),
                 (prompt, which) -> toggleFavorite(null));
         }
-        FavoriteDrag drag = new FavoriteDrag(scroll, shortcuts, dp(32), dp(6), shape(0x225141AD, 13));
+        FavoriteDrag drag = new FavoriteDrag(scroll, shortcuts, dp(32), dp(6), shape((colors.accent & 0x00FFFFFF) | 0x22000000, 13));
         dialog.setOnDismissListener(closedDialog -> {
             drag.clear();
             favoriteSectionTotals.clear();
@@ -828,7 +912,7 @@ public final class MainActivity extends Activity {
         groupByStorage.setText("Agrupar por armazenamento");
         groupByStorage.setTextOn("Ativado");
         groupByStorage.setTextOff("Desativado");
-        groupByStorage.setTextColor(INK);
+        groupByStorage.setTextColor(colors.text);
         groupByStorage.setMinHeight(dp(48));
         groupByStorage.setChecked(preferences.getBoolean(GROUP_FAVORITES, false));
         panel.addView(groupByStorage, dimensions(-1, -2));
@@ -894,7 +978,7 @@ public final class MainActivity extends Activity {
         toggle.setText(label);
         toggle.setTextOn("Ativado");
         toggle.setTextOff("Desativado");
-        toggle.setTextColor(INK);
+        toggle.setTextColor(colors.text);
         toggle.setMinHeight(dp(48));
         toggle.setChecked(preferences.getBoolean(preference, false));
         toggle.setOnCheckedChangeListener((view, enabled) -> {
@@ -1180,7 +1264,7 @@ public final class MainActivity extends Activity {
         if (favorites.isEmpty()) {
             favoriteSectionTotals.clear();
             TextView empty = label("Nenhuma pasta favorita. Use o menu de uma pasta para favoritá-la.",
-                14, MUTED, false);
+                14, colors.secondaryText, false);
             padding(empty, 4, 8, 4, 12);
             shortcuts.addView(empty);
             return;
@@ -1246,16 +1330,16 @@ public final class MainActivity extends Activity {
             LinearLayout shortcut = row();
             LinearLayout link = row();
             link.setMinimumHeight(dp(56));
-            link.setBackground(clickable(PALE, 13, ACCENT));
+            link.setBackground(clickable(colors.tint, 13, colors.accent));
             padding(link, 10, 6, 10, 6);
-            link.addView(new Glyph(this, reordering ? "grip" : "folder", ACCENT,
+            link.addView(new Glyph(this, reordering ? "grip" : "folder", colors.accent,
                 Color.TRANSPARENT, 0, 22), dimensions(28, 32));
             LinearLayout names = column();
             padding(names, 8, 0, 0, 0);
-            names.addView(label(folder.name, 15, INK, true));
+            names.addView(label(folder.name, 15, colors.text, true));
             String location = favorite.location();
             if (!location.isEmpty()) {
-                TextView detail = label(location, 12, MUTED, false);
+                TextView detail = label(location, 12, colors.secondaryText, false);
                 detail.setSingleLine(true);
                 detail.setEllipsize(TextUtils.TruncateAt.START);
                 names.addView(detail);
@@ -1588,12 +1672,12 @@ public final class MainActivity extends Activity {
             boolean selected = index == path.size() - 1;
             String name = path.get(index).name;
             if (index > 0) {
-                TextView divider = label("›", 16, MUTED, false);
+                TextView divider = label("›", 16, colors.secondaryText, false);
                 padding(divider, 4, 0, 4, 0);
                 breadcrumbs.addView(divider);
             }
             if (selected) {
-                TextView active = label(name, 13, ACCENT, true);
+                TextView active = label(name, 13, colors.accent, true);
                 active.setSingleLine(true);
                 active.setMaxWidth(dp(190));
                 active.setEllipsize(TextUtils.TruncateAt.END);
@@ -1769,11 +1853,11 @@ public final class MainActivity extends Activity {
             message.addView(progress, dimensions(38, 38));
         } else {
             message.addView(new Glyph(this, query.isEmpty() ? "folder" : "search",
-                ACCENT, PALE, 18, 29), dimensions(58, 58));
-            TextView headline = label(title, 19, INK, true);
+                colors.accent, colors.tint, 18, 29), dimensions(58, 58));
+            TextView headline = label(title, 19, colors.text, true);
             headline.setGravity(Gravity.CENTER);
             add(message, headline, -1, -2, 12);
-            TextView detail = label(description, 14, MUTED, false);
+            TextView detail = label(description, 14, colors.secondaryText, false);
             detail.setGravity(Gravity.CENTER);
             add(message, detail, -1, -2, 4);
             if (loadFailed) {
@@ -1920,13 +2004,13 @@ public final class MainActivity extends Activity {
         boolean showTransfer = transfer != null && !selecting;
         transferBar.setVisibility(showTransfer || batch != null ? View.VISIBLE : View.GONE);
         if (batch != null) {
-            TextView progress = label("Processando " + batch.total + " arquivos…", 14, INK, true);
+            TextView progress = label("Processando " + batch.total + " arquivos…", 14, colors.text, true);
             progress.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
             transferBar.addView(progress);
         } else if (showTransfer) {
             String description = transfer.sources.size() == 1 ? transfer.names.get(0)
                 : transfer.sources.size() + " arquivos";
-            TextView name = label(description, 14, INK, true);
+            TextView name = label(description, 14, colors.text, true);
             name.setSingleLine(true);
             name.setEllipsize(TextUtils.TruncateAt.END);
             transferBar.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
@@ -2414,18 +2498,18 @@ public final class MainActivity extends Activity {
             padding(this, 0, 0, 0, 7);
             card = row();
             card.setMinimumHeight(dp(65));
-            card.setBackground(clickable(WHITE, 16, INK));
+            card.setBackground(clickable(colors.surface, 16, colors.text));
             padding(card, 11, 5, 4, 5);
             addView(card, dimensions(-1, -2));
-            icon = new Glyph(MainActivity.this, "file", ACCENT, PALE, 12, 23);
+            icon = new Glyph(MainActivity.this, "file", colors.accent, colors.tint, 12, 23);
             card.addView(icon, dimensions(40, 40));
             LinearLayout names = column();
             padding(names, 11, 0, 2, 0);
-            title = label("", 15, INK, true);
+            title = label("", 15, colors.text, true);
             title.setSingleLine(true);
             title.setEllipsize(TextUtils.TruncateAt.MIDDLE);
             names.addView(title);
-            description = label("", 12, MUTED, false);
+            description = label("", 12, colors.secondaryText, false);
             add(names, description, -1, -2, 3);
             card.addView(names, new LinearLayout.LayoutParams(0, -2, 1));
             menu = iconButton("dots", "Mais opções", () -> {});
@@ -2436,12 +2520,12 @@ public final class MainActivity extends Activity {
             boolean folder = entry.folder();
             boolean image = entry.mime.startsWith("image/");
             icon.setKind(folder ? "folder" : image ? "image" : "file");
-            icon.setBackground(shape(folder ? PALE : image ? 0xFFE3F3EE : 0xFFEDF0FA, 12));
+            icon.setBackground(shape(folder ? colors.tint : image ? colors.imageTint : colors.fileTint, 12));
             title.setText(entry.name);
             description.setText(fileInfo(entry));
             boolean selecting = !selected.isEmpty();
             boolean checked = selected.contains(entry.uri);
-            card.setBackground(clickable(checked ? PALE : WHITE, 16, INK));
+            card.setBackground(clickable(checked ? colors.tint : colors.surface, 16, colors.text));
             card.setSelected(checked);
             String description = folder ? "Abrir pasta " : "Abrir arquivo ";
             if (selecting && !folder) {
@@ -2519,7 +2603,7 @@ public final class MainActivity extends Activity {
         Button view = new Button(this);
         view.setText(text);
         view.setTextSize(primary ? 15 : 13);
-        view.setTextColor(primary ? WHITE : ACCENT);
+        view.setTextColor(primary ? colors.onAccent : colors.accent);
         view.setAllCaps(false);
         view.setMinWidth(0);
         view.setMinimumWidth(0);
@@ -2529,14 +2613,14 @@ public final class MainActivity extends Activity {
         view.setStateListAnimator(null);
         view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         padding(view, 12, 0, 12, 0);
-        view.setBackground(clickable(primary ? ACCENT : PALE, 13, primary ? WHITE : ACCENT));
+        view.setBackground(clickable(primary ? colors.accent : colors.tint, 13, primary ? colors.onAccent : colors.accent));
         view.setOnClickListener(clicked -> action.run());
         return view;
     }
 
     private Glyph iconButton(String kind, String description, Runnable action) {
-        Glyph glyph = new Glyph(this, kind, ACCENT, Color.TRANSPARENT, 14, 23);
-        glyph.setBackground(clickable(Color.TRANSPARENT, 14, ACCENT));
+        Glyph glyph = new Glyph(this, kind, colors.accent, Color.TRANSPARENT, 14, 23);
+        glyph.setBackground(clickable(Color.TRANSPARENT, 14, colors.accent));
         glyph.setContentDescription(description);
         glyph.setFocusable(true);
         glyph.setOnClickListener(view -> action.run());
@@ -2552,7 +2636,7 @@ public final class MainActivity extends Activity {
 
     private RippleDrawable clickable(int fill, int radius, int ripple) {
         return new RippleDrawable(ColorStateList.valueOf((ripple & 0x00FFFFFF) | 0x24000000),
-            shape(fill, radius), shape(WHITE, radius));
+            shape(fill, radius), shape(Color.WHITE, radius));
     }
 
     private void padding(View view, int left, int top, int right, int bottom) {

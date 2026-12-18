@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name" translatable="false">PietroFiles</string>
+    <string name="theme_title">Tema</string>
 </resources>

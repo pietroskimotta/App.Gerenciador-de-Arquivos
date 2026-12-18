@@ -1,12 +1,25 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <style name="PastaTheme" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#5141AD</item>
+        <item name="android:colorAccent">@color/light_accent</item>
+        <item name="android:forceDarkAllowed" tools:targetApi="29">false</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowBackground">#F7F6FC</item>
-        <item name="android:statusBarColor">#F7F6FC</item>
+        <item name="android:windowBackground">@color/light_background</item>
+        <item name="android:statusBarColor">@color/light_background</item>
     </style>
-    <style name="AppTheme" parent="PastaTheme">
+    <style name="AppThemeLight" parent="PastaTheme">
         <item name="android:navigationBarColor">#221D3B</item>
     </style>
+    <style name="AppThemeDark" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">@color/dark_accent</item>
+        <item name="android:colorBackgroundFloating">@color/dark_surface</item>
+        <item name="android:forceDarkAllowed" tools:targetApi="29">false</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>
+        <item name="android:windowBackground">@color/dark_background</item>
+        <item name="android:statusBarColor">@color/dark_background</item>
+        <item name="android:navigationBarColor">@color/dark_background</item>
+    </style>
+    <style name="AppTheme" parent="AppThemeLight" />
 </resources>
