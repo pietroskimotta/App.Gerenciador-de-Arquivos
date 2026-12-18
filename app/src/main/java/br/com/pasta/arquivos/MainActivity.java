@@ -155,7 +155,8 @@ public final class MainActivity extends Activity {
         CREATED_OLDEST("Criadas há mais tempo", "Favoritos ordenados da criação mais antiga à mais recente."),
         PATH_ASC("Caminho completo de A a Z", "Favoritos ordenados pelo caminho completo de A a Z."),
         PATH_DESC("Caminho completo de Z a A", "Favoritos ordenados pelo caminho completo de Z a A."),
-        DEPTH_ASC("Menos profundas primeiro", "Favoritos ordenados das pastas menos profundas às mais profundas.");
+        DEPTH_ASC("Menos profundas primeiro", "Favoritos ordenados das pastas menos profundas às mais profundas."),
+        DEPTH_DESC("Mais profundas primeiro", "Favoritos ordenados das pastas mais profundas às menos profundas.");
 
         final String label;
         final String confirmation;
@@ -901,8 +902,9 @@ public final class MainActivity extends Activity {
 
     private void sortFavorites(FavoriteSort sort) {
         List<Favorite> ordered = new ArrayList<>(favorites.values());
-        if (sort == FavoriteSort.DEPTH_ASC) {
-            ordered.sort(Comparator.comparingInt(favorite -> favorite.path.size()));
+        if (sort == FavoriteSort.DEPTH_ASC || sort == FavoriteSort.DEPTH_DESC) {
+            Comparator<Favorite> byDepth = Comparator.comparingInt(favorite -> favorite.path.size());
+            ordered.sort(sort == FavoriteSort.DEPTH_DESC ? byDepth.reversed() : byDepth);
         } else if (sort == FavoriteSort.PATH_ASC || sort == FavoriteSort.PATH_DESC) {
             Collator collator = nameCollator();
             Comparator<Favorite> byPath = (first, second) -> compareFavoritePaths(first, second, collator);
