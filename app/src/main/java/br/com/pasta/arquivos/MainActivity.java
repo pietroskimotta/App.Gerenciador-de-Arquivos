@@ -145,7 +145,8 @@ public final class MainActivity extends Activity {
         LEAST_ACCESSED("Menos acessadas primeiro", "Favoritos ordenados das menos acessadas às mais acessadas."),
         LARGEST("Maiores primeiro", "Favoritos ordenados por tamanho."),
         SMALLEST("Menores primeiro", "Favoritos ordenados das menores às maiores."),
-        MOST_FILES("Mais arquivos primeiro", "Favoritos ordenados pela quantidade de arquivos.");
+        MOST_FILES("Mais arquivos primeiro", "Favoritos ordenados pela quantidade de arquivos."),
+        FEWEST_FILES("Menos arquivos primeiro", "Favoritos ordenados das pastas com menos arquivos às com mais.");
 
         final String label;
         final String confirmation;
@@ -768,7 +769,8 @@ public final class MainActivity extends Activity {
             scroll.scrollTo(0, 0);
         };
         sortButton.setOnClickListener(view -> showFavoriteSortOptions(view, sort -> {
-            if (sort == FavoriteSort.LARGEST || sort == FavoriteSort.SMALLEST || sort == FavoriteSort.MOST_FILES) {
+            if (sort == FavoriteSort.LARGEST || sort == FavoriteSort.SMALLEST
+                    || sort == FavoriteSort.MOST_FILES || sort == FavoriteSort.FEWEST_FILES) {
                 sortFavoritesByContents(sort, dialog, refresh);
             } else {
                 sortFavorites(sort);
@@ -794,7 +796,8 @@ public final class MainActivity extends Activity {
     }
 
     private void sortFavoritesByContents(FavoriteSort sort, AlertDialog favoritesDialog, Runnable refresh) {
-        boolean countFiles = sort == FavoriteSort.MOST_FILES;
+        boolean countFiles = sort == FavoriteSort.MOST_FILES || sort == FavoriteSort.FEWEST_FILES;
+        boolean ascending = sort == FavoriteSort.SMALLEST || sort == FavoriteSort.FEWEST_FILES;
         List<Favorite> ordered = new ArrayList<>(favorites.values());
         CancellationSignal signal = new CancellationSignal();
         AlertDialog progress = new AlertDialog.Builder(this)
@@ -831,7 +834,7 @@ public final class MainActivity extends Activity {
             Comparator<Favorite> byTotal = Comparator.comparingLong(favorite ->
                 totals.getOrDefault(favorite.folder().uri, 0L));
             ordered.sort(Comparator.comparing((Favorite favorite) -> !totals.containsKey(favorite.folder().uri))
-                .thenComparing(sort == FavoriteSort.SMALLEST ? byTotal : byTotal.reversed()));
+                .thenComparing(ascending ? byTotal : byTotal.reversed()));
 
             runOnUiThread(() -> {
                 if (closed || !progress.isShowing()) {
