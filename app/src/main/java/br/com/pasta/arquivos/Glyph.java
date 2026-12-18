@@ -78,7 +78,7 @@ final class Glyph extends View {
                     if (color == Color.WHITE) {
                         fill(0xFFCFC6FF);
                     } else {
-                        fill(0xFFA998F2);
+                        fill(activity.illustrationColor(0xFFA998F2, 0.65f));
                     }
                     canvas.drawRoundRect(4, 10, 20, 19, 2.1f, 2.1f, paint);
                 } else {
@@ -169,17 +169,17 @@ final class Glyph extends View {
     }
 
     private void drawHero(Canvas canvas) {
-        fill(activity.isDarkTheme() ? 0xFF463663 : 0xFFDDD3FF);
+        fill(activity.illustrationColor(activity.isDarkTheme() ? 0xFF463663 : 0xFFDDD3FF, 0.22f));
         canvas.drawCircle(133, 99, 75, paint);
-        stroke(activity.isDarkTheme() ? 0xFF8A73BC : 0xFFB4A5EE, 1.2f);
+        stroke(activity.illustrationColor(activity.isDarkTheme() ? 0xFF8A73BC : 0xFFB4A5EE, 0.53f), 1.2f);
         canvas.drawOval(43, 65, 223, 139, paint);
-        fill(0xFFC2B3F9);
+        fill(activity.illustrationColor(0xFFC2B3F9, 0.55f));
         canvas.drawCircle(202, 52, 8, paint);
-        fill(0xFF9F8AE8);
+        fill(activity.illustrationColor(0xFF9F8AE8, 0.67f));
         canvas.drawCircle(53, 134, 4, paint);
-        fill(activity.isDarkTheme() ? 0xFFAB94DC : 0xFFF7F3FF);
+        fill(activity.illustrationColor(activity.isDarkTheme() ? 0xFFAB94DC : 0xFFF7F3FF, 0.46f));
         canvas.drawCircle(213, 129, 5, paint);
-        stroke(0xFF8E75E1, 2f);
+        stroke(activity.illustrationColor(0xFF8E75E1, 0.78f), 2f);
         canvas.drawLine(48, 63, 62, 63, paint);
         canvas.drawLine(55, 56, 55, 70, paint);
         canvas.drawLine(211, 93, 221, 93, paint);
@@ -200,14 +200,14 @@ final class Glyph extends View {
         back.lineTo(87, 149);
         back.quadTo(76, 149, 76, 138);
         back.close();
-        fill(0xFF634FC3);
+        fill(activity.illustrationColor(0xFF634FC3, 0.92f));
         canvas.drawPath(back, paint);
 
         canvas.save();
         canvas.rotate(14, 145, 94);
         fill(0xFFFAF8FF);
         canvas.drawRoundRect(113, 65, 166, 119, 8, 8, paint);
-        stroke(0xFFA694E9, 2.4f);
+        stroke(activity.illustrationColor(0xFFA694E9, 0.58f), 2.4f);
         canvas.drawLine(124, 78, 154, 78, paint);
         canvas.drawLine(124, 87, 148, 87, paint);
         canvas.restore();
@@ -223,9 +223,9 @@ final class Glyph extends View {
         front.lineTo(76, 104);
         front.quadTo(76, 95, 84, 95);
         front.close();
-        fill(0xFF8974E6);
+        fill(activity.illustrationColor(0xFF8974E6, 0.76f));
         canvas.drawPath(front, paint);
-        stroke(0xFFD5CBFF, 3);
+        stroke(activity.illustrationColor(0xFFD5CBFF, 0.43f), 3);
         canvas.drawLine(93, 116, 112, 116, paint);
         canvas.restore();
     }

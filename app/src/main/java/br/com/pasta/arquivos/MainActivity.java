@@ -37,6 +37,7 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
+import android.widget.ArrayAdapter;
 import android.widget.BaseAdapter;
 import android.widget.Button;
 import android.widget.EditText;
@@ -80,6 +81,8 @@ import java.util.stream.Collectors;
 public final class MainActivity extends Activity {
     private static final int PICK_FOLDER = 41;
     private static final String THEME_PREFERENCE = "appearanceTheme";
+    private static final String LIGHT_ACCENT_PREFERENCE = "lightAccentPalette";
+    private static final String DARK_ACCENT_PREFERENCE = "darkAccentPalette";
     private static final String GROUP_FAVORITES = "groupFavoritesByStorage";
     private static final String SHOW_SECTION_SIZES = "showFavoriteSectionSizes";
     private static final String SHOW_SECTION_FILE_COUNTS = "showFavoriteSectionFileCounts";
@@ -105,6 +108,7 @@ public final class MainActivity extends Activity {
     private ThemeMode themeMode;
     private boolean darkTheme;
     private AppColors colors;
+    private AccentPalette activeAccent;
     private Uri tree;
     private Transfer transfer;
     private BatchJob batch;
@@ -176,14 +180,15 @@ public final class MainActivity extends Activity {
         final int imageTint;
         final int fileTint;
 
-        AppColors(MainActivity activity, boolean dark) {
+        AppColors(MainActivity activity, boolean dark, AccentPalette palette) {
             background = activity.getColor(dark ? R.color.dark_background : R.color.light_background);
             surface = dark ? activity.getColor(R.color.dark_surface) : Color.WHITE;
             text = dark ? 0xFFF3EFF9 : 0xFF221D3B;
             secondaryText = dark ? 0xFFBFB6D1 : 0xFF655F7A;
-            accent = activity.getColor(dark ? R.color.dark_accent : R.color.light_accent);
+            accent = palette.color(activity, dark);
             onAccent = dark ? 0xFF241843 : Color.WHITE;
-            tint = dark ? 0xFF322746 : 0xFFEAE4FF;
+            tint = palette == AccentPalette.DEFAULT ? (dark ? 0xFF322746 : 0xFFEAE4FF)
+                : blend(background, accent, 0.14f);
             imageTint = dark ? 0xFF223A34 : 0xFFE3F3EE;
             fileTint = dark ? 0xFF2A2D44 : 0xFFEDF0FA;
         }
@@ -369,8 +374,10 @@ public final class MainActivity extends Activity {
         themeMode = ThemeMode.fromPreference(preferences.getString(THEME_PREFERENCE, ThemeMode.SYSTEM.name()));
         darkTheme = themeMode.isDark(getResources().getConfiguration());
         setTheme(darkTheme ? R.style.AppThemeDark : R.style.AppThemeLight);
+        activeAccent = preferredAccent(darkTheme);
+        activeAccent.apply(this, darkTheme);
         super.onCreate(state);
-        colors = new AppColors(this, darkTheme);
+        colors = new AppColors(this, darkTheme, activeAccent);
         documents = new Documents(getContentResolver());
         batch = (BatchJob) getLastNonConfigurationInstance();
         working = batch != null;
@@ -549,8 +556,74 @@ public final class MainActivity extends Activity {
                     }
                 }
             })
+            .setNeutralButton("Cor de destaque", (dialog, which) -> chooseAccentTheme())
             .setNegativeButton("Cancelar", null)
             .show();
+    }
+
+    private static String accentPreferenceKey(boolean dark) {
+        return dark ? DARK_ACCENT_PREFERENCE : LIGHT_ACCENT_PREFERENCE;
+    }
+
+    private AccentPalette preferredAccent(boolean dark) {
+        return AccentPalette.fromPreference(preferences.getString(accentPreferenceKey(dark), null));
+    }
+
+    private void chooseAccentTheme() {
+        String[] choices = {"Tema claro · " + preferredAccent(false).label, "Tema escuro · " + preferredAccent(true).label};
+        new AlertDialog.Builder(this)
+            .setTitle("Cor de destaque")
+            .setItems(choices, (dialog, which) -> chooseAccent(which == 1))
+            .setNegativeButton("Cancelar", null)
+            .show();
+    }
+
+    private void chooseAccent(boolean dark) {
+        AccentPalette current = preferredAccent(dark);
+        AccentPalette[] palettes = AccentPalette.values();
+        String[] labels = new String[palettes.length];
+        for (int index = 0; index < palettes.length; index++) {
+            labels[index] = palettes[index].label;
+        }
+        ArrayAdapter<String> options = new ArrayAdapter<String>(this, android.R.layout.select_dialog_singlechoice,
+                android.R.id.text1, labels) {
+            @Override
+            public View getView(int position, View recycled, ViewGroup parent) {
+                TextView row = (TextView) super.getView(position, recycled, parent);
+                GradientDrawable swatch = shape(palettes[position].color(MainActivity.this, dark), 12);
+                swatch.setBounds(0, 0, dp(22), dp(22));
+                row.setCompoundDrawablePadding(dp(12));
+                row.setCompoundDrawablesRelative(null, null, swatch, null);
+                return row;
+            }
+        };
+        new AlertDialog.Builder(this)
+            .setTitle(dark ? "Cor do tema escuro" : "Cor do tema claro")
+            .setSingleChoiceItems(options, current.ordinal(), (dialog, which) -> {
+                dialog.dismiss();
+                AccentPalette choice = palettes[which];
+                if (choice != current) {
+                    preferences.edit().putString(accentPreferenceKey(dark), choice.name()).apply();
+                    if (dark == darkTheme) {
+                        recreate();
+                    } else {
+                        toast(dark ? "Cor salva para o tema escuro." : "Cor salva para o tema claro.");
+                    }
+                }
+            })
+            .setNegativeButton("Cancelar", null)
+            .show();
+    }
+
+    private static int blend(int background, int accent, float amount) {
+        float remaining = 1f - amount;
+        return Color.rgb(Math.round(Color.red(background) * remaining + Color.red(accent) * amount),
+            Math.round(Color.green(background) * remaining + Color.green(accent) * amount),
+            Math.round(Color.blue(background) * remaining + Color.blue(accent) * amount));
+    }
+
+    int illustrationColor(int original, float amount) {
+        return activeAccent == AccentPalette.DEFAULT ? original : blend(colors.background, colors.accent, amount);
     }
 
     boolean isDarkTheme() {

@@ -9,6 +9,7 @@ Abra o app, toque em **Escolher pasta** e confirme o acesso no seletor do Androi
 Se o seletor do Android mostrar apenas **Recentes**, abra o menu de três pontos, toque em **Mostrar armazenamento interno** e escolha o dispositivo no menu lateral.
 
 - No ícone **Tema** na barra superior, escolha **Claro**, **Escuro** ou **Sistema** (padrão). A escolha fica salva. Em **Sistema**, o PietroFiles segue a aparência definida no Android.
+- Em **Tema → Cor de destaque**, escolha se quer personalizar o tema claro ou escuro e selecione uma cor na paleta. Cada tema salva sua própria cor. Em **Sistema**, o app aplica a cor correspondente à aparência ativa. Escolha **Padrão (roxo)** para restaurar a cor original daquele tema.
 - Toque em uma subpasta para navegar. Use o caminho na parte superior ou o botão Voltar para subir um nível.
 - Busque por nome na pasta atual ou ordene por nome, data de modificação ou tamanho.
 - Toque em um arquivo para abri-lo com um app compatível. Use o menu de três pontos para compartilhar, renomear, excluir, copiar ou mover.

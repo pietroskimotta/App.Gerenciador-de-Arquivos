@@ -4,4 +4,14 @@
     <color name="dark_background">#16131E</color>
     <color name="dark_surface">#211D2C</color>
     <color name="dark_accent">#C7B8FF</color>
+    <color name="accent_blue_light">#2457A7</color>
+    <color name="accent_blue_dark">#A9C8FF</color>
+    <color name="accent_teal_light">#006A60</color>
+    <color name="accent_teal_dark">#79DDCC</color>
+    <color name="accent_green_light">#336527</color>
+    <color name="accent_green_dark">#B7DC99</color>
+    <color name="accent_pink_light">#9E3867</color>
+    <color name="accent_pink_dark">#FFABCC</color>
+    <color name="accent_orange_light">#974500</color>
+    <color name="accent_orange_dark">#FFC18D</color>
 </resources>
