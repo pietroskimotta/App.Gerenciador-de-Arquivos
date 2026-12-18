@@ -169,7 +169,8 @@ public final class MainActivity extends Activity {
         PROVIDER_DESC("Provedor de armazenamento de Z a A", "Favoritos ordenados pelo nome do provedor de Z a A."),
         VOLUME_ASC("Volume de armazenamento de A a Z", "Favoritos ordenados pelo nome do volume de A a Z."),
         VOLUME_DESC("Volume de armazenamento de Z a A", "Favoritos ordenados pelo nome do volume de Z a A."),
-        INTERNAL_FIRST("Armazenamento interno primeiro", "Favoritos do armazenamento interno no início.");
+        INTERNAL_FIRST("Armazenamento interno primeiro", "Favoritos do armazenamento interno no início."),
+        EXTERNAL_FIRST("Armazenamento externo primeiro", "Favoritos do armazenamento externo no início.");
 
         final String label;
         final String confirmation;
@@ -919,11 +920,12 @@ public final class MainActivity extends Activity {
 
     private void sortFavorites(FavoriteSort sort) {
         List<Favorite> ordered = new ArrayList<>(favorites.values());
-        if (sort == FavoriteSort.INTERNAL_FIRST) {
+        if (sort == FavoriteSort.INTERNAL_FIRST || sort == FavoriteSort.EXTERNAL_FIRST) {
+            boolean preferRemovable = sort == FavoriteSort.EXTERNAL_FIRST;
             HashMap<String, StorageVolume> volumes = storageVolumesById();
             ordered.sort(Comparator.comparing(favorite -> {
                 StorageVolume volume = volumes.get(storageVolumeId(favorite.tree));
-                return volume == null || volume.isRemovable();
+                return volume == null || volume.isRemovable() != preferRemovable;
             }));
         } else if (sort == FavoriteSort.VOLUME_ASC || sort == FavoriteSort.VOLUME_DESC) {
             HashMap<String, String> labels = storageVolumeNames();
