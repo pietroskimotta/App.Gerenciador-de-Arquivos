@@ -7,6 +7,8 @@ import android.content.ClipData;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.UriPermission;
+import android.content.pm.PackageManager;
+import android.content.pm.ProviderInfo;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -160,7 +162,8 @@ public final class MainActivity extends Activity {
         PARENT_ASC("Pasta pai de A a Z", "Favoritos ordenados pelo nome da pasta pai de A a Z."),
         PARENT_DESC("Pasta pai de Z a A", "Favoritos ordenados pelo nome da pasta pai de Z a A."),
         ROOT_ASC("Pasta raiz de A a Z", "Favoritos ordenados pelo nome da pasta raiz de A a Z."),
-        ROOT_DESC("Pasta raiz de Z a A", "Favoritos ordenados pelo nome da pasta raiz de Z a A.");
+        ROOT_DESC("Pasta raiz de Z a A", "Favoritos ordenados pelo nome da pasta raiz de Z a A."),
+        PROVIDER_ASC("Provedor de armazenamento de A a Z", "Favoritos ordenados pelo nome do provedor de A a Z.");
 
         final String label;
         final String confirmation;
@@ -910,7 +913,17 @@ public final class MainActivity extends Activity {
 
     private void sortFavorites(FavoriteSort sort) {
         List<Favorite> ordered = new ArrayList<>(favorites.values());
-        if (sort == FavoriteSort.ROOT_ASC || sort == FavoriteSort.ROOT_DESC) {
+        if (sort == FavoriteSort.PROVIDER_ASC) {
+            HashMap<String, String> labels = new HashMap<>();
+            for (Favorite favorite : ordered) {
+                String authority = favorite.tree.getAuthority();
+                if (!labels.containsKey(authority)) {
+                    labels.put(authority, storageProviderName(authority));
+                }
+            }
+            ordered.sort(Comparator.comparing(favorite -> labels.get(favorite.tree.getAuthority()),
+                Comparator.nullsLast(nameCollator())));
+        } else if (sort == FavoriteSort.ROOT_ASC || sort == FavoriteSort.ROOT_DESC) {
             Comparator<Favorite> byRoot = Comparator.comparing(favorite -> favorite.path.get(0).name, nameCollator());
             ordered.sort(sort == FavoriteSort.ROOT_DESC ? byRoot.reversed() : byRoot);
         } else if (sort == FavoriteSort.PARENT_ASC || sort == FavoriteSort.PARENT_DESC) {
@@ -945,6 +958,16 @@ public final class MainActivity extends Activity {
             ordered.sort(sort == FavoriteSort.NAME_DESC ? byName.reversed() : byName);
         }
         saveFavoriteOrder(ordered);
+    }
+
+    private String storageProviderName(String authority) {
+        if (authority == null) {
+            return null;
+        }
+        PackageManager packages = getPackageManager();
+        ProviderInfo provider = packages.resolveContentProvider(authority, 0);
+        CharSequence label = provider == null ? null : provider.loadLabel(packages);
+        return TextUtils.isEmpty(label) ? null : label.toString();
     }
 
     private static int compareFavoritePaths(Favorite first, Favorite second, Collator collator) {
