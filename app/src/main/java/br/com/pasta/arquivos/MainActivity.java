@@ -89,6 +89,7 @@ public final class MainActivity extends Activity {
     private static final String SHOW_SECTION_FILE_COUNTS = "showFavoriteSectionFileCounts";
     private static final String SHOW_SECTION_SUBFOLDER_COUNTS = "showFavoriteSectionSubfolderCounts";
     private static final String SHOW_SECTION_LAST_MODIFIED = "showFavoriteSectionLastModified";
+    private static final String SHOW_SECTION_OLDEST_MODIFIED = "showFavoriteSectionOldestModified";
     private static final int GRANTS = Intent.FLAG_GRANT_READ_URI_PERMISSION
         | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
     private static final Locale PORTUGUESE = new Locale("pt", "BR");
@@ -841,8 +842,10 @@ public final class MainActivity extends Activity {
             dimensions(-1, -2));
         sectionOptions.addView(favoriteSectionSwitch("Mostrar subpastas por seção", SHOW_SECTION_SUBFOLDER_COUNTS, refresh),
             dimensions(-1, -2));
-        sectionOptions.addView(favoriteSectionSwitch("Mostrar última modificação por seção",
+        sectionOptions.addView(favoriteSectionSwitch("Mostrar modificação mais recente por seção",
             SHOW_SECTION_LAST_MODIFIED, refresh), dimensions(-1, -2));
+        sectionOptions.addView(favoriteSectionSwitch("Mostrar modificação mais antiga por seção",
+            SHOW_SECTION_OLDEST_MODIFIED, refresh), dimensions(-1, -2));
         sectionOptions.setVisibility(groupByStorage.isChecked() ? View.VISIBLE : View.GONE);
         LinearLayout scrollContent = column();
         scrollContent.addView(sectionOptions, dimensions(-1, -2));
@@ -1189,6 +1192,7 @@ public final class MainActivity extends Activity {
         boolean showFileCounts = grouped && preferences.getBoolean(SHOW_SECTION_FILE_COUNTS, false);
         boolean showSubfolderCounts = grouped && preferences.getBoolean(SHOW_SECTION_SUBFOLDER_COUNTS, false);
         boolean showLastModified = grouped && preferences.getBoolean(SHOW_SECTION_LAST_MODIFIED, false);
+        boolean showOldestModified = grouped && preferences.getBoolean(SHOW_SECTION_OLDEST_MODIFIED, false);
         boolean showContents = showSizes || showFileCounts || showSubfolderCounts;
         if (grouped) {
             Map<String, StorageVolume> volumes = storageVolumesById();
@@ -1225,7 +1229,8 @@ public final class MainActivity extends Activity {
             FavoriteStorage section = sections.get(favorite.tree);
             if (section != previousSection) {
                 rows = addFavoriteSection(shortcuts, section, sectionFolders.get(section).size(),
-                    showSizes, showFileCounts, showSubfolderCounts, showLastModified, sectionHeaders);
+                    showSizes, showFileCounts, showSubfolderCounts, showLastModified, showOldestModified,
+                    sectionHeaders);
                 previousSection = section;
             }
             Crumb folder = favorite.folder();
@@ -1275,7 +1280,7 @@ public final class MainActivity extends Activity {
             }
             add(rows, shortcut, -1, -2, 6);
         }
-        if (showContents || showLastModified) {
+        if (showContents || showLastModified || showOldestModified) {
             favoriteSectionTotals.show(sectionFolders, sectionHeaders, showContents);
         } else {
             favoriteSectionTotals.clear();
@@ -1287,12 +1292,14 @@ public final class MainActivity extends Activity {
         final long files;
         final long subfolders;
         final long lastModified;
+        final long oldestModified;
 
-        SectionTotal(long bytes, long files, long subfolders, long lastModified) {
+        SectionTotal(long bytes, long files, long subfolders, long lastModified, long oldestModified) {
             this.bytes = bytes;
             this.files = files;
             this.subfolders = subfolders;
             this.lastModified = lastModified;
+            this.oldestModified = oldestModified;
         }
     }
 
@@ -1335,12 +1342,18 @@ public final class MainActivity extends Activity {
             long files = 0L;
             long subfolders = 0L;
             long lastModified = 0L;
+            long oldestModified = 0L;
             boolean contentsAvailable = includeContents;
             for (Uri shortcut : shortcuts) {
                 try {
                     signal.throwIfCanceled();
                     Documents.Entry folder = documents.readFolder(shortcut, signal);
-                    lastModified = Math.max(lastModified, folder.modified);
+                    if (folder.modified > 0L) {
+                        lastModified = Math.max(lastModified, folder.modified);
+                        if (oldestModified == 0L || folder.modified < oldestModified) {
+                            oldestModified = folder.modified;
+                        }
+                    }
                     if (contentsAvailable) {
                         Documents.FolderContents contents = documents.folderContents(folder, signal);
                         bytes = Documents.FolderContents.sumSizes(bytes, contents.bytes);
@@ -1355,8 +1368,8 @@ public final class MainActivity extends Activity {
                     Log.w("Pasta", "Could not read favorite folder data", failure);
                 }
             }
-            return contentsAvailable ? new SectionTotal(bytes, files, subfolders, lastModified)
-                : new SectionTotal(-1L, -1L, -1L, lastModified);
+            return contentsAvailable ? new SectionTotal(bytes, files, subfolders, lastModified, oldestModified)
+                : new SectionTotal(-1L, -1L, -1L, lastModified, oldestModified);
         }
 
         String sizeLabel(FavoriteStorage section) {
@@ -1392,17 +1405,23 @@ public final class MainActivity extends Activity {
                 + (total.subfolders == 1L ? " subpasta" : " subpastas");
         }
 
-        String lastModifiedLabel(FavoriteStorage section) {
+        void addModificationLabels(List<String> details, FavoriteStorage section, boolean showLatest, boolean showOldest) {
             SectionTotal total = totals.get(section);
             if (total == null) {
-                return "Consultando última modificação…";
+                details.add("Consultando datas de modificação…");
+                return;
             }
             if (total.lastModified <= 0L) {
-                return "Data de modificação indisponível";
+                details.add("Data de modificação indisponível");
+                return;
             }
-            String date = android.text.format.DateFormat.getMediumDateFormat(MainActivity.this)
-                .format(new Date(total.lastModified));
-            return "Última modificação " + date;
+            java.text.DateFormat format = android.text.format.DateFormat.getMediumDateFormat(MainActivity.this);
+            if (showLatest) {
+                details.add("Modificação mais recente " + format.format(new Date(total.lastModified)));
+            }
+            if (showOldest) {
+                details.add("Modificação mais antiga " + format.format(new Date(total.oldestModified)));
+            }
         }
 
         void clear() {
@@ -1422,7 +1441,8 @@ public final class MainActivity extends Activity {
 
     private LinearLayout addFavoriteSection(LinearLayout shortcuts, FavoriteStorage section, int count,
                                             boolean showSize, boolean showFileCount, boolean showSubfolderCount,
-                                            boolean showLastModified, Map<FavoriteStorage, Runnable> sectionHeaders) {
+                                            boolean showLastModified, boolean showOldestModified,
+                                            Map<FavoriteStorage, Runnable> sectionHeaders) {
         String preferenceKey = favoriteSectionPreferenceKey(section);
         String title = section.label + " (" + count + ")";
         String countDescription = count == 1 ? "1 pasta favorita" : count + " pastas favoritas";
@@ -1436,7 +1456,7 @@ public final class MainActivity extends Activity {
 
         Runnable updateHeading = () -> {
             boolean collapsed = body.getVisibility() == View.GONE;
-            List<String> details = new ArrayList<>(4);
+            List<String> details = new ArrayList<>(5);
             if (showSize) {
                 details.add(favoriteSectionTotals.sizeLabel(section));
             }
@@ -1446,8 +1466,8 @@ public final class MainActivity extends Activity {
             if (showSubfolderCount) {
                 details.add(favoriteSectionTotals.subfolderCountLabel(section));
             }
-            if (showLastModified) {
-                details.add(favoriteSectionTotals.lastModifiedLabel(section));
+            if (showLastModified || showOldestModified) {
+                favoriteSectionTotals.addModificationLabels(details, section, showLastModified, showOldestModified);
             }
             heading.setText((collapsed ? "▸  " : "▾  ") + title
                 + (details.isEmpty() ? "" : " · " + TextUtils.join(" · ", details)));
@@ -1456,7 +1476,7 @@ public final class MainActivity extends Activity {
         };
         body.setVisibility(preferences.getBoolean(preferenceKey, false) ? View.GONE : View.VISIBLE);
         updateHeading.run();
-        if (showSize || showFileCount || showSubfolderCount || showLastModified) {
+        if (showSize || showFileCount || showSubfolderCount || showLastModified || showOldestModified) {
             sectionHeaders.put(section, updateHeading);
         }
         heading.setOnClickListener(view -> {
