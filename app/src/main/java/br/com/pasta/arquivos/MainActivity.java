@@ -152,7 +152,8 @@ public final class MainActivity extends Activity {
         MODIFIED_RECENT("Modificadas mais recentemente", "Favoritos ordenados pela data da última modificação."),
         MODIFIED_OLDEST("Modificadas há mais tempo", "Favoritos ordenados da modificação mais antiga à mais recente."),
         CREATED_RECENT("Criadas mais recentemente", "Favoritos ordenados pela data de criação registrada."),
-        CREATED_OLDEST("Criadas há mais tempo", "Favoritos ordenados da criação mais antiga à mais recente.");
+        CREATED_OLDEST("Criadas há mais tempo", "Favoritos ordenados da criação mais antiga à mais recente."),
+        PATH_ASC("Caminho completo de A a Z", "Favoritos ordenados pelo caminho completo de A a Z.");
 
         final String label;
         final String confirmation;
@@ -898,7 +899,10 @@ public final class MainActivity extends Activity {
 
     private void sortFavorites(FavoriteSort sort) {
         List<Favorite> ordered = new ArrayList<>(favorites.values());
-        if (sort == FavoriteSort.CREATED_RECENT || sort == FavoriteSort.CREATED_OLDEST) {
+        if (sort == FavoriteSort.PATH_ASC) {
+            Collator collator = nameCollator();
+            ordered.sort((first, second) -> compareFavoritePaths(first, second, collator));
+        } else if (sort == FavoriteSort.CREATED_RECENT || sort == FavoriteSort.CREATED_OLDEST) {
             Comparator<Favorite> byCreation = Comparator.comparingLong(favorite ->
                 folderCreationTime(favorite.folder().uri));
             ordered.sort(Comparator.comparing((Favorite favorite) -> folderCreationTime(favorite.folder().uri) == 0L)
@@ -919,6 +923,17 @@ public final class MainActivity extends Activity {
             ordered.sort(sort == FavoriteSort.NAME_DESC ? byName.reversed() : byName);
         }
         saveFavoriteOrder(ordered);
+    }
+
+    private static int compareFavoritePaths(Favorite first, Favorite second, Collator collator) {
+        int sharedLength = Math.min(first.path.size(), second.path.size());
+        for (int index = 0; index < sharedLength; index++) {
+            int bySegment = collator.compare(first.path.get(index).name, second.path.get(index).name);
+            if (bySegment != 0) {
+                return bySegment;
+            }
+        }
+        return Integer.compare(first.path.size(), second.path.size());
     }
 
     private String favoriteCurrentAction() {
