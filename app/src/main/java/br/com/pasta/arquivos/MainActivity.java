@@ -20,6 +20,8 @@ import android.os.Bundle;
 import android.os.CancellationSignal;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.storage.StorageManager;
+import android.os.storage.StorageVolume;
 import android.provider.DocumentsContract;
 import android.provider.DocumentsContract.Document;
 import android.text.Editable;
@@ -164,7 +166,8 @@ public final class MainActivity extends Activity {
         ROOT_ASC("Pasta raiz de A a Z", "Favoritos ordenados pelo nome da pasta raiz de A a Z."),
         ROOT_DESC("Pasta raiz de Z a A", "Favoritos ordenados pelo nome da pasta raiz de Z a A."),
         PROVIDER_ASC("Provedor de armazenamento de A a Z", "Favoritos ordenados pelo nome do provedor de A a Z."),
-        PROVIDER_DESC("Provedor de armazenamento de Z a A", "Favoritos ordenados pelo nome do provedor de Z a A.");
+        PROVIDER_DESC("Provedor de armazenamento de Z a A", "Favoritos ordenados pelo nome do provedor de Z a A."),
+        VOLUME_ASC("Volume de armazenamento de A a Z", "Favoritos ordenados pelo nome do volume de A a Z.");
 
         final String label;
         final String confirmation;
@@ -914,7 +917,11 @@ public final class MainActivity extends Activity {
 
     private void sortFavorites(FavoriteSort sort) {
         List<Favorite> ordered = new ArrayList<>(favorites.values());
-        if (sort == FavoriteSort.PROVIDER_ASC || sort == FavoriteSort.PROVIDER_DESC) {
+        if (sort == FavoriteSort.VOLUME_ASC) {
+            HashMap<String, String> labels = storageVolumeNames();
+            ordered.sort(Comparator.comparing(favorite -> labels.get(storageVolumeId(favorite.tree)),
+                Comparator.nullsLast(nameCollator())));
+        } else if (sort == FavoriteSort.PROVIDER_ASC || sort == FavoriteSort.PROVIDER_DESC) {
             HashMap<String, String> labels = new HashMap<>();
             for (Favorite favorite : ordered) {
                 String authority = favorite.tree.getAuthority();
@@ -960,6 +967,36 @@ public final class MainActivity extends Activity {
             ordered.sort(sort == FavoriteSort.NAME_DESC ? byName.reversed() : byName);
         }
         saveFavoriteOrder(ordered);
+    }
+
+    private HashMap<String, String> storageVolumeNames() {
+        HashMap<String, String> labels = new HashMap<>();
+        StorageManager storage = getSystemService(StorageManager.class);
+        if (storage == null) {
+            return labels;
+        }
+        for (StorageVolume volume : storage.getStorageVolumes()) {
+            String id = volume.isPrimary() ? "primary" : volume.getUuid();
+            String name = volume.getDescription(this);
+            if (id != null && !TextUtils.isEmpty(name)) {
+                labels.put(id.toLowerCase(Locale.ROOT), name);
+            }
+        }
+        return labels;
+    }
+
+    private static String storageVolumeId(Uri tree) {
+        if (!"com.android.externalstorage.documents".equals(tree.getAuthority())) {
+            return null;
+        }
+        String documentId = DocumentsContract.getTreeDocumentId(tree);
+        int separator = documentId.indexOf(':');
+        if (separator < 0) {
+            return null;
+        }
+        String id = documentId.substring(0, separator).toLowerCase(Locale.ROOT);
+        // The system Documents shortcut points to the primary volume.
+        return "home".equals(id) ? "primary" : id;
     }
 
     private String storageProviderName(String authority) {

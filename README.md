@@ -32,6 +32,7 @@ Se o seletor do Android mostrar apenas **Recentes**, abra o menu de três pontos
 - Em **Ordenar**, escolha **Pasta pai de A a Z** ou **Pasta pai de Z a A** para usar o nome da pasta imediatamente acima de cada favorito. Favoritos com o mesmo nome de pasta pai mantêm a ordem entre si, e as raízes autorizadas ficam no fim.
 - Em **Ordenar**, escolha **Pasta raiz de A a Z** ou **Pasta raiz de Z a A** para usar o nome da pasta autorizada que inicia o caminho de cada favorito. Favoritos com o mesmo nome de raiz mantêm a ordem entre si.
 - Em **Ordenar**, escolha **Provedor de armazenamento de A a Z** ou **Provedor de armazenamento de Z a A** para usar o nome do provedor informado pelo Android. Favoritos com o mesmo nome de provedor mantêm a ordem entre si, e os de provedor sem nome disponível ficam no fim.
+- Em **Ordenar**, escolha **Volume de armazenamento de A a Z** para usar o nome do volume local informado pelo Android. Favoritos com o mesmo nome de volume mantêm a ordem entre si. Favoritos cujo volume local não puder ser identificado ficam no fim.
 - Em **Favoritos**, toque em **Reorganizar** e pressione um atalho até poder arrastá-lo. Solte-o sobre a posição desejada ou use as setas para subi-lo ou descê-lo. Toque em **Concluir** para voltar à lista. A nova ordem é salva automaticamente.
 - Toque no **×** ao lado de um atalho para removê-lo. Os atalhos ficam salvos entre sessões, inclusive quando você escolhe outra pasta autorizada.
 
