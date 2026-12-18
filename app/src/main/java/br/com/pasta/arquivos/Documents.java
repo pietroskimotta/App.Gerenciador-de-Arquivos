@@ -84,7 +84,11 @@ final class Documents {
     }
 
     Entry read(Uri uri) throws IOException {
-        try (Cursor cursor = resolver.query(uri, COLUMNS, null, null, null)) {
+        return read(uri, null);
+    }
+
+    private Entry read(Uri uri, CancellationSignal signal) throws IOException {
+        try (Cursor cursor = resolver.query(uri, COLUMNS, null, null, null, signal)) {
             if (cursor == null || !cursor.moveToFirst()) {
                 throw new IOException("Pasta indisponível");
             }
@@ -114,13 +118,17 @@ final class Documents {
     }
 
     enum FolderMeasure {
-        SIZE, FILE_COUNT, SUBFOLDER_COUNT
+        SIZE, FILE_COUNT, SUBFOLDER_COUNT, LAST_MODIFIED
     }
 
     long measureFolder(Uri root, CancellationSignal signal, FolderMeasure measure) throws IOException {
         signal.throwIfCanceled();
-        if (!read(root).folder()) {
+        Entry folder = read(root, signal);
+        if (!folder.folder()) {
             throw new IOException("Pasta indisponível");
+        }
+        if (measure == FolderMeasure.LAST_MODIFIED) {
+            return folder.modified;
         }
         long total = 0L;
         ArrayDeque<Uri> pending = new ArrayDeque<>();

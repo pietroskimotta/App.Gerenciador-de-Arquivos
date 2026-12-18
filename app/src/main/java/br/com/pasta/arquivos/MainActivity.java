@@ -148,7 +148,8 @@ public final class MainActivity extends Activity {
         MOST_FILES("Mais arquivos primeiro", "Favoritos ordenados pela quantidade de arquivos."),
         FEWEST_FILES("Menos arquivos primeiro", "Favoritos ordenados das pastas com menos arquivos às com mais."),
         MOST_SUBFOLDERS("Mais subpastas primeiro", "Favoritos ordenados pela quantidade de subpastas."),
-        FEWEST_SUBFOLDERS("Menos subpastas primeiro", "Favoritos ordenados das pastas com menos subpastas às com mais.");
+        FEWEST_SUBFOLDERS("Menos subpastas primeiro", "Favoritos ordenados das pastas com menos subpastas às com mais."),
+        MODIFIED_RECENT("Modificadas mais recentemente", "Favoritos ordenados pela data da última modificação.");
 
         final String label;
         final String confirmation;
@@ -773,8 +774,9 @@ public final class MainActivity extends Activity {
         sortButton.setOnClickListener(view -> showFavoriteSortOptions(view, sort -> {
             if (sort == FavoriteSort.LARGEST || sort == FavoriteSort.SMALLEST
                     || sort == FavoriteSort.MOST_FILES || sort == FavoriteSort.FEWEST_FILES
-                    || sort == FavoriteSort.MOST_SUBFOLDERS || sort == FavoriteSort.FEWEST_SUBFOLDERS) {
-                sortFavoritesByContents(sort, dialog, refresh);
+                    || sort == FavoriteSort.MOST_SUBFOLDERS || sort == FavoriteSort.FEWEST_SUBFOLDERS
+                    || sort == FavoriteSort.MODIFIED_RECENT) {
+                sortFavoritesByFolderData(sort, dialog, refresh);
             } else {
                 sortFavorites(sort);
                 refresh.run();
@@ -798,7 +800,7 @@ public final class MainActivity extends Activity {
         menu.show();
     }
 
-    private void sortFavoritesByContents(FavoriteSort sort, AlertDialog favoritesDialog, Runnable refresh) {
+    private void sortFavoritesByFolderData(FavoriteSort sort, AlertDialog favoritesDialog, Runnable refresh) {
         Documents.FolderMeasure measure;
         String progressTitle;
         switch (sort) {
@@ -811,6 +813,10 @@ public final class MainActivity extends Activity {
             case FEWEST_SUBFOLDERS:
                 measure = Documents.FolderMeasure.SUBFOLDER_COUNT;
                 progressTitle = "Contando as subpastas…";
+                break;
+            case MODIFIED_RECENT:
+                measure = Documents.FolderMeasure.LAST_MODIFIED;
+                progressTitle = "Consultando as datas de modificação…";
                 break;
             default:
                 measure = Documents.FolderMeasure.SIZE;
@@ -842,7 +848,10 @@ public final class MainActivity extends Activity {
                 }
                 Uri folder = favorite.folder().uri;
                 try {
-                    totals.put(folder, documents.measureFolder(folder, signal, measure));
+                    long value = documents.measureFolder(folder, signal, measure);
+                    if (measure != Documents.FolderMeasure.LAST_MODIFIED || value > 0L) {
+                        totals.put(folder, value);
+                    }
                 } catch (IOException | RuntimeException failure) {
                     if (signal.isCanceled()) {
                         return;
@@ -865,6 +874,8 @@ public final class MainActivity extends Activity {
                     refresh.run();
                     if (totals.size() == ordered.size()) {
                         toast(sort.confirmation);
+                    } else if (measure == Documents.FolderMeasure.LAST_MODIFIED) {
+                        toast("Pastas com data de modificação indisponível ficaram no fim.");
                     } else {
                         toast(measure == Documents.FolderMeasure.SIZE
                             ? "Pastas com tamanho indisponível ficaram no fim."
