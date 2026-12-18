@@ -121,16 +121,56 @@ final class Documents {
         SIZE, FILE_COUNT, SUBFOLDER_COUNT, LAST_MODIFIED
     }
 
+    static final class FolderContents {
+        final long bytes;
+        final long files;
+        final long subfolders;
+
+        FolderContents(long bytes, long files, long subfolders) {
+            this.bytes = bytes;
+            this.files = files;
+            this.subfolders = subfolders;
+        }
+
+        static long sumSizes(long first, long second) {
+            return first < 0 || second < 0 || first > Long.MAX_VALUE - second ? -1 : first + second;
+        }
+    }
+
     long measureFolder(Uri root, CancellationSignal signal, FolderMeasure measure) throws IOException {
+        if (measure == FolderMeasure.LAST_MODIFIED) {
+            return readFolder(root, signal).modified;
+        }
+        FolderContents contents = folderContents(root, signal);
+        switch (measure) {
+            case FILE_COUNT:
+                return contents.files;
+            case SUBFOLDER_COUNT:
+                return contents.subfolders;
+            case SIZE:
+                if (contents.bytes < 0L) {
+                    throw new IOException("Tamanho indisponível");
+                }
+                return contents.bytes;
+            default:
+                throw new IllegalArgumentException("Unsupported folder measure: " + measure);
+        }
+    }
+
+    private Entry readFolder(Uri root, CancellationSignal signal) throws IOException {
         signal.throwIfCanceled();
         Entry folder = read(root, signal);
         if (!folder.folder()) {
             throw new IOException("Pasta indisponível");
         }
-        if (measure == FolderMeasure.LAST_MODIFIED) {
-            return folder.modified;
-        }
-        long total = 0L;
+        return folder;
+    }
+
+    FolderContents folderContents(Uri root, CancellationSignal signal) throws IOException {
+        readFolder(root, signal);
+        long bytes = 0L;
+        long files = 0L;
+        long subfolders = 0L;
         ArrayDeque<Uri> pending = new ArrayDeque<>();
         HashSet<Uri> seen = new HashSet<>();
         pending.push(root);
@@ -143,20 +183,14 @@ final class Documents {
                 }
                 if (child.folder()) {
                     pending.push(child.uri);
-                    if (measure == FolderMeasure.SUBFOLDER_COUNT) {
-                        total++;
-                    }
-                } else if (measure == FolderMeasure.FILE_COUNT) {
-                    total++;
-                } else if (measure == FolderMeasure.SIZE) {
-                    if (child.size < 0L) {
-                        throw new IOException("Tamanho indisponível");
-                    }
-                    total = Math.addExact(total, child.size);
+                    subfolders++;
+                } else {
+                    files++;
+                    bytes = FolderContents.sumSizes(bytes, child.size);
                 }
             }
         }
-        return total;
+        return new FolderContents(bytes, files, subfolders);
     }
 
     private Entry entry(Cursor cursor, Uri uri) {

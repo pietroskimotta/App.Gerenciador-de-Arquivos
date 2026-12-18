@@ -57,6 +57,7 @@ import org.json.JSONObject;
 import java.io.IOException;
 import java.text.Collator;
 import java.text.Normalizer;
+import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -84,6 +85,7 @@ public final class MainActivity extends Activity {
     private static final int PICK_FOLDER = 41;
     private static final String GROUP_FAVORITES = "groupFavoritesByStorage";
     private static final String SHOW_SECTION_SIZES = "showFavoriteSectionSizes";
+    private static final String SHOW_SECTION_FILE_COUNTS = "showFavoriteSectionFileCounts";
     private static final int GRANTS = Intent.FLAG_GRANT_READ_URI_PERMISSION
         | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
     private static final Locale PORTUGUESE = new Locale("pt", "BR");
@@ -97,7 +99,7 @@ public final class MainActivity extends Activity {
     private List<Documents.Entry> entries = new ArrayList<>();
     private Documents documents;
     private AlertDialog favoriteScanProgress;
-    private final FavoriteSectionSizes favoriteSectionSizes = new FavoriteSectionSizes();
+    private final FavoriteSectionTotals favoriteSectionTotals = new FavoriteSectionTotals();
     private SharedPreferences preferences;
     private Uri tree;
     private Transfer transfer;
@@ -400,7 +402,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         closed = true;
-        favoriteSectionSizes.clear();
+        favoriteSectionTotals.clear();
         if (favoriteScanProgress != null) {
             favoriteScanProgress.dismiss();
         }
@@ -807,7 +809,7 @@ public final class MainActivity extends Activity {
         FavoriteDrag drag = new FavoriteDrag(scroll, shortcuts, dp(32), dp(6), shape(0x225141AD, 13));
         dialog.setOnDismissListener(closedDialog -> {
             drag.clear();
-            favoriteSectionSizes.clear();
+            favoriteSectionTotals.clear();
         });
         LinearLayout actions = row();
         actions.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
@@ -826,15 +828,13 @@ public final class MainActivity extends Activity {
         groupByStorage.setMinHeight(dp(48));
         groupByStorage.setChecked(preferences.getBoolean(GROUP_FAVORITES, false));
         panel.addView(groupByStorage, dimensions(-1, -2));
-        Switch showSizes = new Switch(this);
-        showSizes.setText("Mostrar tamanho das seções");
-        showSizes.setTextOn("Ativado");
-        showSizes.setTextOff("Desativado");
-        showSizes.setTextColor(INK);
-        showSizes.setMinHeight(dp(48));
-        showSizes.setChecked(preferences.getBoolean(SHOW_SECTION_SIZES, false));
-        showSizes.setVisibility(groupByStorage.isChecked() ? View.VISIBLE : View.GONE);
-        panel.addView(showSizes, dimensions(-1, -2));
+        Switch showSizes = favoriteSectionSwitch("Mostrar tamanho das seções", SHOW_SECTION_SIZES);
+        Switch showFileCounts = favoriteSectionSwitch("Mostrar arquivos por seção", SHOW_SECTION_FILE_COUNTS);
+        LinearLayout sectionOptions = column();
+        sectionOptions.addView(showSizes, dimensions(-1, -2));
+        sectionOptions.addView(showFileCounts, dimensions(-1, -2));
+        sectionOptions.setVisibility(groupByStorage.isChecked() ? View.VISIBLE : View.GONE);
+        panel.addView(sectionOptions, dimensions(-1, -2));
         panel.addView(scroll, dimensions(-1, -2));
 
         Runnable refresh = () -> {
@@ -861,21 +861,36 @@ public final class MainActivity extends Activity {
         }));
         groupByStorage.setOnCheckedChangeListener((toggle, grouped) -> {
             preferences.edit().putBoolean(GROUP_FAVORITES, grouped).apply();
-            showSizes.setVisibility(grouped ? View.VISIBLE : View.GONE);
+            sectionOptions.setVisibility(grouped ? View.VISIBLE : View.GONE);
             refresh.run();
         });
         showSizes.setOnCheckedChangeListener((toggle, enabled) -> {
             preferences.edit().putBoolean(SHOW_SECTION_SIZES, enabled).apply();
             refresh.run();
         });
+        showFileCounts.setOnCheckedChangeListener((toggle, enabled) -> {
+            preferences.edit().putBoolean(SHOW_SECTION_FILE_COUNTS, enabled).apply();
+            refresh.run();
+        });
         orderButton.setOnClickListener(view -> {
             boolean reordering = !orderButton.isSelected();
             groupByStorage.setVisibility(reordering ? View.GONE : View.VISIBLE);
-            showSizes.setVisibility(!reordering && groupByStorage.isChecked() ? View.VISIBLE : View.GONE);
+            sectionOptions.setVisibility(!reordering && groupByStorage.isChecked() ? View.VISIBLE : View.GONE);
             populateFavorites(shortcuts, dialog, orderButton, sortButton, drag, reordering);
         });
         populateFavorites(shortcuts, dialog, orderButton, sortButton, drag, false);
         dialog.show();
+    }
+
+    private Switch favoriteSectionSwitch(String label, String preference) {
+        Switch toggle = new Switch(this);
+        toggle.setText(label);
+        toggle.setTextOn("Ativado");
+        toggle.setTextOff("Desativado");
+        toggle.setTextColor(INK);
+        toggle.setMinHeight(dp(48));
+        toggle.setChecked(preferences.getBoolean(preference, false));
+        return toggle;
     }
 
     private void showFavoriteSortOptions(View anchor, Consumer<FavoriteSort> onSort) {
@@ -1152,7 +1167,7 @@ public final class MainActivity extends Activity {
         orderButton.setText(reordering ? "Concluir" : "Reorganizar");
         shortcuts.removeAllViews();
         if (favorites.isEmpty()) {
-            favoriteSectionSizes.clear();
+            favoriteSectionTotals.clear();
             TextView empty = label("Nenhuma pasta favorita. Use o menu de uma pasta para favoritá-la.",
                 14, MUTED, false);
             padding(empty, 4, 8, 4, 12);
@@ -1163,9 +1178,10 @@ public final class MainActivity extends Activity {
         List<Favorite> displayed = new ArrayList<>(favorites.values());
         Map<Uri, FavoriteStorage> sections = new HashMap<>();
         Map<FavoriteStorage, Set<Uri>> sectionFolders = new EnumMap<>(FavoriteStorage.class);
-        Map<FavoriteStorage, Runnable> sizeHeaders = new EnumMap<>(FavoriteStorage.class);
+        Map<FavoriteStorage, Runnable> sectionHeaders = new EnumMap<>(FavoriteStorage.class);
         boolean grouped = !reordering && preferences.getBoolean(GROUP_FAVORITES, false);
         boolean showSizes = grouped && preferences.getBoolean(SHOW_SECTION_SIZES, false);
+        boolean showFileCounts = grouped && preferences.getBoolean(SHOW_SECTION_FILE_COUNTS, false);
         if (grouped) {
             Map<String, StorageVolume> volumes = storageVolumesById();
             Map<String, Boolean> cloudProviders = new HashMap<>();
@@ -1201,7 +1217,7 @@ public final class MainActivity extends Activity {
             FavoriteStorage section = sections.get(favorite.tree);
             if (section != previousSection) {
                 rows = addFavoriteSection(shortcuts, section, sectionFolders.get(section).size(),
-                    showSizes ? sizeHeaders : null);
+                    showSizes, showFileCounts, sectionHeaders);
                 previousSection = section;
             }
             Crumb folder = favorite.folder();
@@ -1251,15 +1267,25 @@ public final class MainActivity extends Activity {
             }
             add(rows, shortcut, -1, -2, 6);
         }
-        if (showSizes) {
-            favoriteSectionSizes.show(sectionFolders, sizeHeaders);
+        if (showSizes || showFileCounts) {
+            favoriteSectionTotals.show(sectionFolders, sectionHeaders);
         } else {
-            favoriteSectionSizes.clear();
+            favoriteSectionTotals.clear();
         }
     }
 
-    private final class FavoriteSectionSizes {
-        private final Map<FavoriteStorage, Long> totals = new EnumMap<>(FavoriteStorage.class);
+    private static final class SectionTotal {
+        final long bytes;
+        final long files;
+
+        SectionTotal(long bytes, long files) {
+            this.bytes = bytes;
+            this.files = files;
+        }
+    }
+
+    private final class FavoriteSectionTotals {
+        private final Map<FavoriteStorage, SectionTotal> totals = new EnumMap<>(FavoriteStorage.class);
         private Map<FavoriteStorage, Set<Uri>> folders = Collections.emptyMap();
         private Map<FavoriteStorage, Runnable> headers = Collections.emptyMap();
         private CancellationSignal activeScan;
@@ -1275,7 +1301,7 @@ public final class MainActivity extends Activity {
                         if (signal.isCanceled()) {
                             return;
                         }
-                        long total = sectionTotal(shortcuts, signal);
+                        SectionTotal total = sectionTotal(shortcuts, signal);
                         runOnUiThread(() -> {
                             if (!closed && activeScan == signal) {
                                 totals.put(section, total);
@@ -1289,28 +1315,43 @@ public final class MainActivity extends Activity {
             headers.values().forEach(Runnable::run);
         }
 
-        private long sectionTotal(Set<Uri> shortcuts, CancellationSignal signal) {
-            long total = 0L;
+        private SectionTotal sectionTotal(Set<Uri> shortcuts, CancellationSignal signal) {
+            long bytes = 0L;
+            long files = 0L;
             try {
                 for (Uri shortcut : shortcuts) {
-                    total = Math.addExact(total, documents.measureFolder(shortcut, signal, Documents.FolderMeasure.SIZE));
+                    Documents.FolderContents contents = documents.folderContents(shortcut, signal);
+                    bytes = Documents.FolderContents.sumSizes(bytes, contents.bytes);
+                    files = Math.addExact(files, contents.files);
                 }
-                return total;
+                return new SectionTotal(bytes, files);
             } catch (IOException | RuntimeException failure) {
                 if (!signal.isCanceled()) {
-                    Log.w("Pasta", "Could not calculate favorite section size", failure);
+                    Log.w("Pasta", "Could not calculate favorite section totals", failure);
                 }
-                return -1L;
+                return new SectionTotal(-1L, -1L);
             }
         }
 
-        String labelFor(FavoriteStorage section) {
-            Long total = totals.get(section);
+        String sizeLabel(FavoriteStorage section) {
+            SectionTotal total = totals.get(section);
             if (total == null) {
                 return "Calculando tamanho…";
             }
-            return total < 0L ? "Tamanho indisponível"
-                : android.text.format.Formatter.formatShortFileSize(MainActivity.this, total);
+            return total.bytes < 0L ? "Tamanho indisponível"
+                : android.text.format.Formatter.formatShortFileSize(MainActivity.this, total.bytes);
+        }
+
+        String fileCountLabel(FavoriteStorage section) {
+            SectionTotal total = totals.get(section);
+            if (total == null) {
+                return "Contando arquivos…";
+            }
+            if (total.files < 0L) {
+                return "Contagem indisponível";
+            }
+            return NumberFormat.getIntegerInstance().format(total.files)
+                + (total.files == 1L ? " arquivo" : " arquivos");
         }
 
         void clear() {
@@ -1329,7 +1370,8 @@ public final class MainActivity extends Activity {
     }
 
     private LinearLayout addFavoriteSection(LinearLayout shortcuts, FavoriteStorage section, int count,
-                                            Map<FavoriteStorage, Runnable> sizeHeaders) {
+                                            boolean showSize, boolean showFileCount,
+                                            Map<FavoriteStorage, Runnable> sectionHeaders) {
         String preferenceKey = favoriteSectionPreferenceKey(section);
         String title = section.label + " (" + count + ")";
         String countDescription = count == 1 ? "1 pasta favorita" : count + " pastas favoritas";
@@ -1343,15 +1385,22 @@ public final class MainActivity extends Activity {
 
         Runnable updateHeading = () -> {
             boolean collapsed = body.getVisibility() == View.GONE;
-            String size = sizeHeaders == null ? "" : favoriteSectionSizes.labelFor(section);
-            heading.setText((collapsed ? "▸  " : "▾  ") + title + (size.isEmpty() ? "" : " · " + size));
+            List<String> details = new ArrayList<>(2);
+            if (showSize) {
+                details.add(favoriteSectionTotals.sizeLabel(section));
+            }
+            if (showFileCount) {
+                details.add(favoriteSectionTotals.fileCountLabel(section));
+            }
+            heading.setText((collapsed ? "▸  " : "▾  ") + title
+                + (details.isEmpty() ? "" : " · " + TextUtils.join(" · ", details)));
             heading.setContentDescription((collapsed ? "Expandir " : "Recolher ") + section.label
-                + ", " + countDescription + (size.isEmpty() ? "" : ", " + size));
+                + ", " + countDescription + (details.isEmpty() ? "" : ", " + TextUtils.join(", ", details)));
         };
         body.setVisibility(preferences.getBoolean(preferenceKey, false) ? View.GONE : View.VISIBLE);
         updateHeading.run();
-        if (sizeHeaders != null) {
-            sizeHeaders.put(section, updateHeading);
+        if (showSize || showFileCount) {
+            sectionHeaders.put(section, updateHeading);
         }
         heading.setOnClickListener(view -> {
             boolean collapsed = body.getVisibility() == View.VISIBLE;
