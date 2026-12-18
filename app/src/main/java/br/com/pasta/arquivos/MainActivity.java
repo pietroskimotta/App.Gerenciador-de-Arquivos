@@ -153,7 +153,8 @@ public final class MainActivity extends Activity {
         MODIFIED_OLDEST("Modificadas há mais tempo", "Favoritos ordenados da modificação mais antiga à mais recente."),
         CREATED_RECENT("Criadas mais recentemente", "Favoritos ordenados pela data de criação registrada."),
         CREATED_OLDEST("Criadas há mais tempo", "Favoritos ordenados da criação mais antiga à mais recente."),
-        PATH_ASC("Caminho completo de A a Z", "Favoritos ordenados pelo caminho completo de A a Z.");
+        PATH_ASC("Caminho completo de A a Z", "Favoritos ordenados pelo caminho completo de A a Z."),
+        PATH_DESC("Caminho completo de Z a A", "Favoritos ordenados pelo caminho completo de Z a A.");
 
         final String label;
         final String confirmation;
@@ -899,9 +900,10 @@ public final class MainActivity extends Activity {
 
     private void sortFavorites(FavoriteSort sort) {
         List<Favorite> ordered = new ArrayList<>(favorites.values());
-        if (sort == FavoriteSort.PATH_ASC) {
+        if (sort == FavoriteSort.PATH_ASC || sort == FavoriteSort.PATH_DESC) {
             Collator collator = nameCollator();
-            ordered.sort((first, second) -> compareFavoritePaths(first, second, collator));
+            Comparator<Favorite> byPath = (first, second) -> compareFavoritePaths(first, second, collator);
+            ordered.sort(sort == FavoriteSort.PATH_DESC ? byPath.reversed() : byPath);
         } else if (sort == FavoriteSort.CREATED_RECENT || sort == FavoriteSort.CREATED_OLDEST) {
             Comparator<Favorite> byCreation = Comparator.comparingLong(favorite ->
                 folderCreationTime(favorite.folder().uri));
