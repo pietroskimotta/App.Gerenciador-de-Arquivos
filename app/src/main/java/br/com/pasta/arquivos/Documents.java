@@ -113,15 +113,11 @@ final class Documents {
         return entries;
     }
 
-    long folderSize(Uri root, CancellationSignal signal) throws IOException {
-        return measureFolder(root, signal, false);
+    enum FolderMeasure {
+        SIZE, FILE_COUNT, SUBFOLDER_COUNT
     }
 
-    long folderFileCount(Uri root, CancellationSignal signal) throws IOException {
-        return measureFolder(root, signal, true);
-    }
-
-    private long measureFolder(Uri root, CancellationSignal signal, boolean countFiles) throws IOException {
+    long measureFolder(Uri root, CancellationSignal signal, FolderMeasure measure) throws IOException {
         signal.throwIfCanceled();
         if (!read(root).folder()) {
             throw new IOException("Pasta indisponível");
@@ -139,11 +135,15 @@ final class Documents {
                 }
                 if (child.folder()) {
                     pending.push(child.uri);
-                } else if (countFiles) {
+                    if (measure == FolderMeasure.SUBFOLDER_COUNT) {
+                        total++;
+                    }
+                } else if (measure == FolderMeasure.FILE_COUNT) {
                     total++;
-                } else if (child.size < 0L) {
-                    throw new IOException("Tamanho indisponível");
-                } else {
+                } else if (measure == FolderMeasure.SIZE) {
+                    if (child.size < 0L) {
+                        throw new IOException("Tamanho indisponível");
+                    }
                     total = Math.addExact(total, child.size);
                 }
             }

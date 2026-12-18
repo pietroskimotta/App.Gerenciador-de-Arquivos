@@ -146,7 +146,8 @@ public final class MainActivity extends Activity {
         LARGEST("Maiores primeiro", "Favoritos ordenados por tamanho."),
         SMALLEST("Menores primeiro", "Favoritos ordenados das menores às maiores."),
         MOST_FILES("Mais arquivos primeiro", "Favoritos ordenados pela quantidade de arquivos."),
-        FEWEST_FILES("Menos arquivos primeiro", "Favoritos ordenados das pastas com menos arquivos às com mais.");
+        FEWEST_FILES("Menos arquivos primeiro", "Favoritos ordenados das pastas com menos arquivos às com mais."),
+        MOST_SUBFOLDERS("Mais subpastas primeiro", "Favoritos ordenados pela quantidade de subpastas.");
 
         final String label;
         final String confirmation;
@@ -770,7 +771,8 @@ public final class MainActivity extends Activity {
         };
         sortButton.setOnClickListener(view -> showFavoriteSortOptions(view, sort -> {
             if (sort == FavoriteSort.LARGEST || sort == FavoriteSort.SMALLEST
-                    || sort == FavoriteSort.MOST_FILES || sort == FavoriteSort.FEWEST_FILES) {
+                    || sort == FavoriteSort.MOST_FILES || sort == FavoriteSort.FEWEST_FILES
+                    || sort == FavoriteSort.MOST_SUBFOLDERS) {
                 sortFavoritesByContents(sort, dialog, refresh);
             } else {
                 sortFavorites(sort);
@@ -796,12 +798,28 @@ public final class MainActivity extends Activity {
     }
 
     private void sortFavoritesByContents(FavoriteSort sort, AlertDialog favoritesDialog, Runnable refresh) {
-        boolean countFiles = sort == FavoriteSort.MOST_FILES || sort == FavoriteSort.FEWEST_FILES;
+        Documents.FolderMeasure measure;
+        String progressTitle;
+        switch (sort) {
+            case MOST_FILES:
+            case FEWEST_FILES:
+                measure = Documents.FolderMeasure.FILE_COUNT;
+                progressTitle = "Contando os arquivos das pastas…";
+                break;
+            case MOST_SUBFOLDERS:
+                measure = Documents.FolderMeasure.SUBFOLDER_COUNT;
+                progressTitle = "Contando as subpastas…";
+                break;
+            default:
+                measure = Documents.FolderMeasure.SIZE;
+                progressTitle = "Calculando o tamanho das pastas…";
+                break;
+        }
         boolean ascending = sort == FavoriteSort.SMALLEST || sort == FavoriteSort.FEWEST_FILES;
         List<Favorite> ordered = new ArrayList<>(favorites.values());
         CancellationSignal signal = new CancellationSignal();
         AlertDialog progress = new AlertDialog.Builder(this)
-            .setTitle(countFiles ? "Contando os arquivos das pastas…" : "Calculando o tamanho das pastas…")
+            .setTitle(progressTitle)
             .setNegativeButton("Cancelar", null)
             .create();
         progress.setOnDismissListener(dismissed -> {
@@ -821,9 +839,7 @@ public final class MainActivity extends Activity {
                 }
                 Uri folder = favorite.folder().uri;
                 try {
-                    long total = countFiles ? documents.folderFileCount(folder, signal)
-                        : documents.folderSize(folder, signal);
-                    totals.put(folder, total);
+                    totals.put(folder, documents.measureFolder(folder, signal, measure));
                 } catch (IOException | RuntimeException failure) {
                     if (signal.isCanceled()) {
                         return;
@@ -847,8 +863,9 @@ public final class MainActivity extends Activity {
                     if (totals.size() == ordered.size()) {
                         toast(sort.confirmation);
                     } else {
-                        toast(countFiles ? "Pastas com contagem indisponível ficaram no fim."
-                            : "Pastas com tamanho indisponível ficaram no fim.");
+                        toast(measure == Documents.FolderMeasure.SIZE
+                            ? "Pastas com tamanho indisponível ficaram no fim."
+                            : "Pastas com contagem indisponível ficaram no fim.");
                     }
                 }
             });
