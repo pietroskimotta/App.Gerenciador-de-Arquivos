@@ -1145,16 +1145,25 @@ public final class MainActivity extends Activity {
                 sections.computeIfAbsent(favorite.tree, tree -> favoriteStorage(tree, volumes, cloudProviders));
             }
             displayed.sort(Comparator.comparing(favorite -> sections.get(favorite.tree)));
-            Button collapseAll = button("Recolher todas as seções", false, () -> {
+            Consumer<Boolean> setAllSectionsCollapsed = collapsed -> {
                 SharedPreferences.Editor editor = preferences.edit();
                 for (FavoriteStorage section : new LinkedHashSet<>(sections.values())) {
-                    editor.putBoolean(favoriteSectionPreferenceKey(section), true);
+                    editor.putBoolean(favoriteSectionPreferenceKey(section), collapsed);
                 }
                 editor.apply();
                 populateFavorites(shortcuts, dialog, orderButton, sortButton, drag, false);
-            });
+            };
+
+            LinearLayout sectionActions = row();
+            Button collapseAll = button("Recolher todas as seções", false, () -> setAllSectionsCollapsed.accept(true));
+            Button expandAll = button("Expandir todas as seções", false, () -> setAllSectionsCollapsed.accept(false));
             collapseAll.setMinimumHeight(dp(48));
-            shortcuts.addView(collapseAll, dimensions(-1, -2));
+            expandAll.setMinimumHeight(dp(48));
+            sectionActions.addView(collapseAll, new LinearLayout.LayoutParams(0, -2, 1));
+            LinearLayout.LayoutParams expandSize = new LinearLayout.LayoutParams(0, -2, 1);
+            expandSize.leftMargin = dp(8);
+            sectionActions.addView(expandAll, expandSize);
+            shortcuts.addView(sectionActions, dimensions(-1, -2));
         }
         FavoriteStorage previousSection = null;
         LinearLayout rows = shortcuts;
