@@ -170,7 +170,8 @@ public final class MainActivity extends Activity {
         VOLUME_ASC("Volume de armazenamento de A a Z", "Favoritos ordenados pelo nome do volume de A a Z."),
         VOLUME_DESC("Volume de armazenamento de Z a A", "Favoritos ordenados pelo nome do volume de Z a A."),
         INTERNAL_FIRST("Armazenamento interno primeiro", "Favoritos do armazenamento interno no início."),
-        EXTERNAL_FIRST("Armazenamento externo primeiro", "Favoritos do armazenamento externo no início.");
+        EXTERNAL_FIRST("Armazenamento externo primeiro", "Favoritos do armazenamento externo no início."),
+        CLOUD_FIRST("Armazenamento em nuvem primeiro", "Favoritos do armazenamento em nuvem no início.");
 
         final String label;
         final String confirmation;
@@ -920,7 +921,11 @@ public final class MainActivity extends Activity {
 
     private void sortFavorites(FavoriteSort sort) {
         List<Favorite> ordered = new ArrayList<>(favorites.values());
-        if (sort == FavoriteSort.INTERNAL_FIRST || sort == FavoriteSort.EXTERNAL_FIRST) {
+        if (sort == FavoriteSort.CLOUD_FIRST) {
+            HashMap<String, Boolean> cloudProviders = new HashMap<>();
+            ordered.sort(Comparator.comparing(favorite -> !cloudProviders.computeIfAbsent(
+                favorite.tree.getAuthority(), this::isCloudStorageProvider)));
+        } else if (sort == FavoriteSort.INTERNAL_FIRST || sort == FavoriteSort.EXTERNAL_FIRST) {
             boolean preferRemovable = sort == FavoriteSort.EXTERNAL_FIRST;
             HashMap<String, StorageVolume> volumes = storageVolumesById();
             ordered.sort(Comparator.comparing(favorite -> {
@@ -1018,6 +1023,29 @@ public final class MainActivity extends Activity {
         String id = documentId.substring(0, separator).toLowerCase(Locale.ROOT);
         // The system Documents shortcut points to the primary volume.
         return "home".equals(id) ? "primary" : id;
+    }
+
+    private boolean isCloudStorageProvider(String authority) {
+        if (authority == null) {
+            return false;
+        }
+        ProviderInfo provider = getPackageManager().resolveContentProvider(authority, 0);
+        if (provider == null) {
+            return false;
+        }
+        // The Android folder picker does not expose a cloud flag for document providers.
+        switch (provider.packageName) {
+            case "com.google.android.apps.docs":
+            case "com.microsoft.skydrive":
+            case "com.dropbox.android":
+            case "com.box.android":
+            case "com.nextcloud.client":
+            case "com.owncloud.android":
+            case "mega.privacy.android.app":
+                return true;
+            default:
+                return false;
+        }
     }
 
     private String storageProviderName(String authority) {
