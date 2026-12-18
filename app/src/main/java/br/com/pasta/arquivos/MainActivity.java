@@ -156,7 +156,8 @@ public final class MainActivity extends Activity {
         PATH_ASC("Caminho completo de A a Z", "Favoritos ordenados pelo caminho completo de A a Z."),
         PATH_DESC("Caminho completo de Z a A", "Favoritos ordenados pelo caminho completo de Z a A."),
         DEPTH_ASC("Menos profundas primeiro", "Favoritos ordenados das pastas menos profundas às mais profundas."),
-        DEPTH_DESC("Mais profundas primeiro", "Favoritos ordenados das pastas mais profundas às menos profundas.");
+        DEPTH_DESC("Mais profundas primeiro", "Favoritos ordenados das pastas mais profundas às menos profundas."),
+        PARENT_ASC("Pasta pai de A a Z", "Favoritos ordenados pelo nome da pasta pai de A a Z.");
 
         final String label;
         final String confirmation;
@@ -184,6 +185,10 @@ public final class MainActivity extends Activity {
 
         Crumb folder() {
             return path.get(path.size() - 1);
+        }
+
+        String parentName() {
+            return path.size() > 1 ? path.get(path.size() - 2).name : null;
         }
 
         String location() {
@@ -902,7 +907,9 @@ public final class MainActivity extends Activity {
 
     private void sortFavorites(FavoriteSort sort) {
         List<Favorite> ordered = new ArrayList<>(favorites.values());
-        if (sort == FavoriteSort.DEPTH_ASC || sort == FavoriteSort.DEPTH_DESC) {
+        if (sort == FavoriteSort.PARENT_ASC) {
+            ordered.sort(Comparator.comparing(Favorite::parentName, Comparator.nullsLast(nameCollator())));
+        } else if (sort == FavoriteSort.DEPTH_ASC || sort == FavoriteSort.DEPTH_DESC) {
             Comparator<Favorite> byDepth = Comparator.comparingInt(favorite -> favorite.path.size());
             ordered.sort(sort == FavoriteSort.DEPTH_DESC ? byDepth.reversed() : byDepth);
         } else if (sort == FavoriteSort.PATH_ASC || sort == FavoriteSort.PATH_DESC) {
