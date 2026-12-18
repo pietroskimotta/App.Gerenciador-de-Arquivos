@@ -620,32 +620,63 @@ public final class MainActivity extends Activity {
 
     private void chooseVisualAccent(boolean dark, AccentChoice current) {
         AccentColorPicker picker = new AccentColorPicker(this, current.color(this, dark));
+        LinearLayout panel = column();
+        panel.addView(picker, dimensions(-1, -2));
+
+        LinearLayout clipboardActions = row();
+        padding(clipboardActions, 24, 0, 24, 8);
+        clipboardActions.addView(button("Copiar HEX", false, () -> copyVisualAccent(picker.selectedColor())),
+            new LinearLayout.LayoutParams(0, -1, 1));
+        LinearLayout.LayoutParams pasteSize = new LinearLayout.LayoutParams(0, -1, 1);
+        pasteSize.setMarginStart(dp(8));
+        clipboardActions.addView(button("Colar HEX", false, () -> pasteVisualAccent(picker)), pasteSize);
+        panel.addView(clipboardActions, dimensions(-1, 56));
+
         ScrollView scroll = new ScrollView(this);
-        scroll.addView(picker, dimensions(-1, -2));
-        AlertDialog dialog = dialogBuilder()
+        scroll.addView(panel, dimensions(-1, -2));
+        dialogBuilder()
             .setTitle(dark ? "Seletor visual do tema escuro" : "Seletor visual do tema claro")
             .setView(scroll)
-            .setNeutralButton("Copiar HEX", null)
             .setNegativeButton("Cancelar", null)
-            .setPositiveButton("Salvar", (prompt, which) -> {
+            .setPositiveButton("Salvar", (dialog, which) -> {
                 if (picker.selectedColor() != current.color(this, dark)) {
                     saveAccent(dark, AccentChoice.formatHex(picker.selectedColor()));
                 }
             })
             .show();
-        // A custom click listener keeps the visual picker open while copying.
-        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(view -> {
-            String hex = AccentChoice.formatHex(picker.selectedColor());
-            ClipboardManager clipboard = getSystemService(ClipboardManager.class);
-            if (clipboard == null) {
-                toast("Área de transferência indisponível.");
-                return;
-            }
-            clipboard.setPrimaryClip(ClipData.newPlainText("Código HEX", hex));
-            if (Build.VERSION.SDK_INT < 33) {
-                toast("Código " + hex + " copiado.");
-            }
-        });
+    }
+
+    private void copyVisualAccent(int color) {
+        ClipboardManager clipboard = getSystemService(ClipboardManager.class);
+        if (clipboard == null) {
+            toast("Área de transferência indisponível.");
+            return;
+        }
+        String hex = AccentChoice.formatHex(color);
+        clipboard.setPrimaryClip(ClipData.newPlainText("Código HEX", hex));
+        if (Build.VERSION.SDK_INT < 33) {
+            toast("Código " + hex + " copiado.");
+        }
+    }
+
+    private void pasteVisualAccent(AccentColorPicker picker) {
+        ClipboardManager clipboard = getSystemService(ClipboardManager.class);
+        if (clipboard == null) {
+            toast("Área de transferência indisponível.");
+            return;
+        }
+        ClipData clip = clipboard.getPrimaryClip();
+        if (clip == null || clip.getItemCount() == 0) {
+            toast("A área de transferência está vazia.");
+            return;
+        }
+        CharSequence text = clip.getItemAt(0).getText();
+        Integer color = text == null ? null : AccentChoice.parseHex(text.toString());
+        if (color == null) {
+            toast("Copie um código HEX de seis dígitos, como #3A6FD8.");
+            return;
+        }
+        picker.setSelectedColor(color);
     }
 
     private void chooseHexAccent(boolean dark, AccentChoice current) {

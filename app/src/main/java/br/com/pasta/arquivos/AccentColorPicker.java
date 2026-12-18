@@ -34,16 +34,9 @@ final class AccentColorPicker extends LinearLayout {
         super(context);
         setOrientation(VERTICAL);
         setPadding(dp(24), dp(8), dp(24), dp(12));
-        color = initialColor;
-        Color.colorToHSV(initialColor, hsl);
-        float value = hsl[2];
-        float light = value * (1f - hsl[1] / 2f);
-        hsl[1] = light == 0f || light == 1f ? 0f : (value - light) / Math.min(light, 1f - light);
-        hsl[2] = light;
-
-        hue = new Channel("Matiz", 359, Math.min(359, Math.round(hsl[0])));
-        saturation = new Channel("Saturação", 100, Math.round(hsl[1] * 100f));
-        lightness = new Channel("Luminosidade", 100, Math.round(hsl[2] * 100f));
+        hue = new Channel("Matiz", 359);
+        saturation = new Channel("Saturação", 100);
+        lightness = new Channel("Luminosidade", 100);
         hue.track.setColors(SPECTRUM);
         preview = new TextView(context);
         preview.setGravity(Gravity.CENTER);
@@ -54,7 +47,7 @@ final class AccentColorPicker extends LinearLayout {
         LayoutParams previewSize = new LayoutParams(LayoutParams.MATCH_PARENT, dp(52));
         previewSize.topMargin = dp(8);
         addView(preview, previewSize);
-        updatePreview();
+        setSelectedColor(initialColor);
 
         listen(hue, 0, 1f);
         listen(saturation, 1, 100f);
@@ -65,11 +58,28 @@ final class AccentColorPicker extends LinearLayout {
         return color;
     }
 
+    void setSelectedColor(int selectedColor) {
+        color = selectedColor;
+        Color.colorToHSV(selectedColor, hsl);
+        float value = hsl[2];
+        float light = value * (1f - hsl[1] / 2f);
+        hsl[1] = light == 0f || light == 1f ? 0f : (value - light) / Math.min(light, 1f - light);
+        hsl[2] = light;
+
+        hue.setProgress(Math.min(359, Math.round(hsl[0])));
+        saturation.setProgress(Math.round(hsl[1] * 100f));
+        lightness.setProgress(Math.round(hsl[2] * 100f));
+        updatePreview();
+    }
+
     private void listen(Channel channel, int index, float scale) {
         channel.slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onStartTrackingTouch(SeekBar seekBar) {}
             @Override public void onStopTrackingTouch(SeekBar seekBar) {}
             @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (!fromUser) {
+                    return;
+                }
                 channel.updateLabel();
                 hsl[index] = progress / scale;
                 color = fromHsl(hsl[0], hsl[1], hsl[2]);
@@ -104,7 +114,7 @@ final class AccentColorPicker extends LinearLayout {
         final SeekBar slider;
         final ColorTrack track;
 
-        Channel(String name, int max, int value) {
+        Channel(String name, int max) {
             this.name = name;
             label = new TextView(getContext());
             label.setTextSize(14);
@@ -114,7 +124,6 @@ final class AccentColorPicker extends LinearLayout {
             slider.setContentDescription(name);
             slider.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             slider.setMax(max);
-            slider.setProgress(value);
             slider.setKeyProgressIncrement(5);
             slider.setSplitTrack(false);
             slider.setPadding(dp(11), 0, dp(11), 0);
@@ -132,6 +141,10 @@ final class AccentColorPicker extends LinearLayout {
             slider.setThumbTintList(null);
             slider.setThumbOffset(dp(11));
             addView(slider, new LayoutParams(LayoutParams.MATCH_PARENT, dp(48)));
+        }
+
+        void setProgress(int value) {
+            slider.setProgress(value);
             updateLabel();
         }
 
