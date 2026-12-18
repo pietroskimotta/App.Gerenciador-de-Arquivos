@@ -168,7 +168,8 @@ public final class MainActivity extends Activity {
         PROVIDER_ASC("Provedor de armazenamento de A a Z", "Favoritos ordenados pelo nome do provedor de A a Z."),
         PROVIDER_DESC("Provedor de armazenamento de Z a A", "Favoritos ordenados pelo nome do provedor de Z a A."),
         VOLUME_ASC("Volume de armazenamento de A a Z", "Favoritos ordenados pelo nome do volume de A a Z."),
-        VOLUME_DESC("Volume de armazenamento de Z a A", "Favoritos ordenados pelo nome do volume de Z a A.");
+        VOLUME_DESC("Volume de armazenamento de Z a A", "Favoritos ordenados pelo nome do volume de Z a A."),
+        INTERNAL_FIRST("Armazenamento interno primeiro", "Favoritos do armazenamento interno no início.");
 
         final String label;
         final String confirmation;
@@ -918,7 +919,13 @@ public final class MainActivity extends Activity {
 
     private void sortFavorites(FavoriteSort sort) {
         List<Favorite> ordered = new ArrayList<>(favorites.values());
-        if (sort == FavoriteSort.VOLUME_ASC || sort == FavoriteSort.VOLUME_DESC) {
+        if (sort == FavoriteSort.INTERNAL_FIRST) {
+            HashMap<String, StorageVolume> volumes = storageVolumesById();
+            ordered.sort(Comparator.comparing(favorite -> {
+                StorageVolume volume = volumes.get(storageVolumeId(favorite.tree));
+                return volume == null || volume.isRemovable();
+            }));
+        } else if (sort == FavoriteSort.VOLUME_ASC || sort == FavoriteSort.VOLUME_DESC) {
             HashMap<String, String> labels = storageVolumeNames();
             Comparator<Object> byName = nameCollator();
             ordered.sort(Comparator.comparing(favorite -> labels.get(storageVolumeId(favorite.tree)),
@@ -973,18 +980,28 @@ public final class MainActivity extends Activity {
 
     private HashMap<String, String> storageVolumeNames() {
         HashMap<String, String> labels = new HashMap<>();
+        storageVolumesById().forEach((id, volume) -> {
+            String name = volume.getDescription(this);
+            if (!TextUtils.isEmpty(name)) {
+                labels.put(id, name);
+            }
+        });
+        return labels;
+    }
+
+    private HashMap<String, StorageVolume> storageVolumesById() {
+        HashMap<String, StorageVolume> volumes = new HashMap<>();
         StorageManager storage = getSystemService(StorageManager.class);
         if (storage == null) {
-            return labels;
+            return volumes;
         }
         for (StorageVolume volume : storage.getStorageVolumes()) {
             String id = volume.isPrimary() ? "primary" : volume.getUuid();
-            String name = volume.getDescription(this);
-            if (id != null && !TextUtils.isEmpty(name)) {
-                labels.put(id.toLowerCase(Locale.ROOT), name);
+            if (id != null) {
+                volumes.put(id.toLowerCase(Locale.ROOT), volume);
             }
         }
-        return labels;
+        return volumes;
     }
 
     private static String storageVolumeId(Uri tree) {
