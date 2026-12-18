@@ -159,7 +159,8 @@ public final class MainActivity extends Activity {
         DEPTH_DESC("Mais profundas primeiro", "Favoritos ordenados das pastas mais profundas às menos profundas."),
         PARENT_ASC("Pasta pai de A a Z", "Favoritos ordenados pelo nome da pasta pai de A a Z."),
         PARENT_DESC("Pasta pai de Z a A", "Favoritos ordenados pelo nome da pasta pai de Z a A."),
-        ROOT_ASC("Pasta raiz de A a Z", "Favoritos ordenados pelo nome da pasta raiz de A a Z.");
+        ROOT_ASC("Pasta raiz de A a Z", "Favoritos ordenados pelo nome da pasta raiz de A a Z."),
+        ROOT_DESC("Pasta raiz de Z a A", "Favoritos ordenados pelo nome da pasta raiz de Z a A.");
 
         final String label;
         final String confirmation;
@@ -909,8 +910,9 @@ public final class MainActivity extends Activity {
 
     private void sortFavorites(FavoriteSort sort) {
         List<Favorite> ordered = new ArrayList<>(favorites.values());
-        if (sort == FavoriteSort.ROOT_ASC) {
-            ordered.sort(Comparator.comparing(favorite -> favorite.path.get(0).name, nameCollator()));
+        if (sort == FavoriteSort.ROOT_ASC || sort == FavoriteSort.ROOT_DESC) {
+            Comparator<Favorite> byRoot = Comparator.comparing(favorite -> favorite.path.get(0).name, nameCollator());
+            ordered.sort(sort == FavoriteSort.ROOT_DESC ? byRoot.reversed() : byRoot);
         } else if (sort == FavoriteSort.PARENT_ASC || sort == FavoriteSort.PARENT_DESC) {
             Comparator<Object> byName = nameCollator();
             ordered.sort(Comparator.comparing(Favorite::parentName,
