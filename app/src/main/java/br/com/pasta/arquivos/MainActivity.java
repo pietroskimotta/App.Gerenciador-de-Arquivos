@@ -583,16 +583,19 @@ public final class MainActivity extends Activity {
     private void chooseAccent(boolean dark) {
         AccentChoice current = preferredAccent(dark);
         AccentPalette[] palettes = AccentPalette.values();
-        String[] labels = new String[palettes.length];
+        String[] labels = new String[palettes.length + 1];
+        labels[0] = "Seletor visual";
         for (int index = 0; index < palettes.length; index++) {
-            labels[index] = palettes[index].label;
+            labels[index + 1] = palettes[index].label;
         }
         ArrayAdapter<String> options = new ArrayAdapter<String>(this, android.R.layout.select_dialog_singlechoice,
                 android.R.id.text1, labels) {
             @Override
             public View getView(int position, View recycled, ViewGroup parent) {
                 TextView row = (TextView) super.getView(position, recycled, parent);
-                GradientDrawable swatch = shape(palettes[position].color(MainActivity.this, dark), 12);
+                int color = position == 0 ? current.color(MainActivity.this, dark)
+                    : palettes[position - 1].color(MainActivity.this, dark);
+                GradientDrawable swatch = shape(color, 12);
                 swatch.setBounds(0, 0, dp(22), dp(22));
                 row.setCompoundDrawablePadding(dp(12));
                 row.setCompoundDrawablesRelative(null, null, swatch, null);
@@ -601,12 +604,32 @@ public final class MainActivity extends Activity {
         };
         dialogBuilder()
             .setTitle(dark ? "Cor do tema escuro" : "Cor do tema claro")
-            .setSingleChoiceItems(options, current.isCustom() ? -1 : current.palette.ordinal(), (dialog, which) -> {
+            .setSingleChoiceItems(options, current.isCustom() ? 0 : current.palette.ordinal() + 1, (dialog, which) -> {
                 dialog.dismiss();
-                saveAccent(dark, palettes[which].name());
+                if (which == 0) {
+                    chooseVisualAccent(dark, current);
+                } else {
+                    saveAccent(dark, palettes[which - 1].name());
+                }
             })
             .setNeutralButton("Código HEX", (dialog, which) -> chooseHexAccent(dark, current))
             .setNegativeButton("Cancelar", null)
+            .show();
+    }
+
+    private void chooseVisualAccent(boolean dark, AccentChoice current) {
+        AccentColorPicker picker = new AccentColorPicker(this, current.color(this, dark));
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(picker, dimensions(-1, -2));
+        dialogBuilder()
+            .setTitle(dark ? "Seletor visual do tema escuro" : "Seletor visual do tema claro")
+            .setView(scroll)
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Salvar", (dialog, which) -> {
+                if (picker.selectedColor() != current.color(this, dark)) {
+                    saveAccent(dark, AccentChoice.formatHex(picker.selectedColor()));
+                }
+            })
             .show();
     }
 
