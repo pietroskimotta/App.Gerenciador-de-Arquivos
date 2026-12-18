@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.UriPermission;
@@ -621,16 +622,30 @@ public final class MainActivity extends Activity {
         AccentColorPicker picker = new AccentColorPicker(this, current.color(this, dark));
         ScrollView scroll = new ScrollView(this);
         scroll.addView(picker, dimensions(-1, -2));
-        dialogBuilder()
+        AlertDialog dialog = dialogBuilder()
             .setTitle(dark ? "Seletor visual do tema escuro" : "Seletor visual do tema claro")
             .setView(scroll)
+            .setNeutralButton("Copiar HEX", null)
             .setNegativeButton("Cancelar", null)
-            .setPositiveButton("Salvar", (dialog, which) -> {
+            .setPositiveButton("Salvar", (prompt, which) -> {
                 if (picker.selectedColor() != current.color(this, dark)) {
                     saveAccent(dark, AccentChoice.formatHex(picker.selectedColor()));
                 }
             })
             .show();
+        // A custom click listener keeps the visual picker open while copying.
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(view -> {
+            String hex = AccentChoice.formatHex(picker.selectedColor());
+            ClipboardManager clipboard = getSystemService(ClipboardManager.class);
+            if (clipboard == null) {
+                toast("Área de transferência indisponível.");
+                return;
+            }
+            clipboard.setPrimaryClip(ClipData.newPlainText("Código HEX", hex));
+            if (Build.VERSION.SDK_INT < 33) {
+                toast("Código " + hex + " copiado.");
+            }
+        });
     }
 
     private void chooseHexAccent(boolean dark, AccentChoice current) {
