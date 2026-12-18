@@ -157,7 +157,8 @@ public final class MainActivity extends Activity {
         PATH_DESC("Caminho completo de Z a A", "Favoritos ordenados pelo caminho completo de Z a A."),
         DEPTH_ASC("Menos profundas primeiro", "Favoritos ordenados das pastas menos profundas às mais profundas."),
         DEPTH_DESC("Mais profundas primeiro", "Favoritos ordenados das pastas mais profundas às menos profundas."),
-        PARENT_ASC("Pasta pai de A a Z", "Favoritos ordenados pelo nome da pasta pai de A a Z.");
+        PARENT_ASC("Pasta pai de A a Z", "Favoritos ordenados pelo nome da pasta pai de A a Z."),
+        PARENT_DESC("Pasta pai de Z a A", "Favoritos ordenados pelo nome da pasta pai de Z a A.");
 
         final String label;
         final String confirmation;
@@ -907,8 +908,10 @@ public final class MainActivity extends Activity {
 
     private void sortFavorites(FavoriteSort sort) {
         List<Favorite> ordered = new ArrayList<>(favorites.values());
-        if (sort == FavoriteSort.PARENT_ASC) {
-            ordered.sort(Comparator.comparing(Favorite::parentName, Comparator.nullsLast(nameCollator())));
+        if (sort == FavoriteSort.PARENT_ASC || sort == FavoriteSort.PARENT_DESC) {
+            Comparator<Object> byName = nameCollator();
+            ordered.sort(Comparator.comparing(Favorite::parentName,
+                Comparator.nullsLast(sort == FavoriteSort.PARENT_DESC ? byName.reversed() : byName)));
         } else if (sort == FavoriteSort.DEPTH_ASC || sort == FavoriteSort.DEPTH_DESC) {
             Comparator<Favorite> byDepth = Comparator.comparingInt(favorite -> favorite.path.size());
             ordered.sort(sort == FavoriteSort.DEPTH_DESC ? byDepth.reversed() : byDepth);
