@@ -149,7 +149,8 @@ public final class MainActivity extends Activity {
         FEWEST_FILES("Menos arquivos primeiro", "Favoritos ordenados das pastas com menos arquivos às com mais."),
         MOST_SUBFOLDERS("Mais subpastas primeiro", "Favoritos ordenados pela quantidade de subpastas."),
         FEWEST_SUBFOLDERS("Menos subpastas primeiro", "Favoritos ordenados das pastas com menos subpastas às com mais."),
-        MODIFIED_RECENT("Modificadas mais recentemente", "Favoritos ordenados pela data da última modificação.");
+        MODIFIED_RECENT("Modificadas mais recentemente", "Favoritos ordenados pela data da última modificação."),
+        MODIFIED_OLDEST("Modificadas há mais tempo", "Favoritos ordenados da modificação mais antiga à mais recente.");
 
         final String label;
         final String confirmation;
@@ -775,7 +776,7 @@ public final class MainActivity extends Activity {
             if (sort == FavoriteSort.LARGEST || sort == FavoriteSort.SMALLEST
                     || sort == FavoriteSort.MOST_FILES || sort == FavoriteSort.FEWEST_FILES
                     || sort == FavoriteSort.MOST_SUBFOLDERS || sort == FavoriteSort.FEWEST_SUBFOLDERS
-                    || sort == FavoriteSort.MODIFIED_RECENT) {
+                    || sort == FavoriteSort.MODIFIED_RECENT || sort == FavoriteSort.MODIFIED_OLDEST) {
                 sortFavoritesByFolderData(sort, dialog, refresh);
             } else {
                 sortFavorites(sort);
@@ -815,6 +816,7 @@ public final class MainActivity extends Activity {
                 progressTitle = "Contando as subpastas…";
                 break;
             case MODIFIED_RECENT:
+            case MODIFIED_OLDEST:
                 measure = Documents.FolderMeasure.LAST_MODIFIED;
                 progressTitle = "Consultando as datas de modificação…";
                 break;
@@ -824,7 +826,7 @@ public final class MainActivity extends Activity {
                 break;
         }
         boolean ascending = sort == FavoriteSort.SMALLEST || sort == FavoriteSort.FEWEST_FILES
-            || sort == FavoriteSort.FEWEST_SUBFOLDERS;
+            || sort == FavoriteSort.FEWEST_SUBFOLDERS || sort == FavoriteSort.MODIFIED_OLDEST;
         List<Favorite> ordered = new ArrayList<>(favorites.values());
         CancellationSignal signal = new CancellationSignal();
         AlertDialog progress = new AlertDialog.Builder(this)
