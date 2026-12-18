@@ -60,6 +60,7 @@ import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -1138,11 +1139,14 @@ public final class MainActivity extends Activity {
 
         List<Favorite> displayed = new ArrayList<>(favorites.values());
         Map<Uri, FavoriteStorage> sections = new HashMap<>();
+        Map<FavoriteStorage, Integer> sectionCounts = new EnumMap<>(FavoriteStorage.class);
         if (!reordering && preferences.getBoolean(GROUP_FAVORITES, false)) {
             Map<String, StorageVolume> volumes = storageVolumesById();
             Map<String, Boolean> cloudProviders = new HashMap<>();
             for (Favorite favorite : displayed) {
-                sections.computeIfAbsent(favorite.tree, tree -> favoriteStorage(tree, volumes, cloudProviders));
+                FavoriteStorage section = sections.computeIfAbsent(favorite.tree,
+                    tree -> favoriteStorage(tree, volumes, cloudProviders));
+                sectionCounts.merge(section, 1, Integer::sum);
             }
             displayed.sort(Comparator.comparing(favorite -> sections.get(favorite.tree)));
             Consumer<Boolean> setAllSectionsCollapsed = collapsed -> {
@@ -1170,7 +1174,7 @@ public final class MainActivity extends Activity {
         for (Favorite favorite : displayed) {
             FavoriteStorage section = sections.get(favorite.tree);
             if (section != previousSection) {
-                rows = addFavoriteSection(shortcuts, section);
+                rows = addFavoriteSection(shortcuts, section, sectionCounts.get(section));
                 previousSection = section;
             }
             Crumb folder = favorite.folder();
@@ -1226,8 +1230,10 @@ public final class MainActivity extends Activity {
         return "collapsedFavoriteSection." + section.name();
     }
 
-    private LinearLayout addFavoriteSection(LinearLayout shortcuts, FavoriteStorage section) {
+    private LinearLayout addFavoriteSection(LinearLayout shortcuts, FavoriteStorage section, int count) {
         String preferenceKey = favoriteSectionPreferenceKey(section);
+        String title = section.label + " (" + count + ")";
+        String countDescription = count == 1 ? "1 pasta favorita" : count + " pastas favoritas";
         LinearLayout body = column();
         Button heading = button(section.label, false, () -> {});
         heading.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
@@ -1238,8 +1244,9 @@ public final class MainActivity extends Activity {
 
         Consumer<Boolean> showCollapsed = collapsed -> {
             body.setVisibility(collapsed ? View.GONE : View.VISIBLE);
-            heading.setText((collapsed ? "▸  " : "▾  ") + section.label);
-            heading.setContentDescription((collapsed ? "Expandir " : "Recolher ") + section.label);
+            heading.setText((collapsed ? "▸  " : "▾  ") + title);
+            heading.setContentDescription((collapsed ? "Expandir " : "Recolher ") + section.label
+                + ", " + countDescription);
         };
         showCollapsed.accept(preferences.getBoolean(preferenceKey, false));
         heading.setOnClickListener(view -> {
