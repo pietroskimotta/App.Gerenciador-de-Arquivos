@@ -167,7 +167,8 @@ public final class MainActivity extends Activity {
         ROOT_DESC("Pasta raiz de Z a A", "Favoritos ordenados pelo nome da pasta raiz de Z a A."),
         PROVIDER_ASC("Provedor de armazenamento de A a Z", "Favoritos ordenados pelo nome do provedor de A a Z."),
         PROVIDER_DESC("Provedor de armazenamento de Z a A", "Favoritos ordenados pelo nome do provedor de Z a A."),
-        VOLUME_ASC("Volume de armazenamento de A a Z", "Favoritos ordenados pelo nome do volume de A a Z.");
+        VOLUME_ASC("Volume de armazenamento de A a Z", "Favoritos ordenados pelo nome do volume de A a Z."),
+        VOLUME_DESC("Volume de armazenamento de Z a A", "Favoritos ordenados pelo nome do volume de Z a A.");
 
         final String label;
         final String confirmation;
@@ -917,10 +918,11 @@ public final class MainActivity extends Activity {
 
     private void sortFavorites(FavoriteSort sort) {
         List<Favorite> ordered = new ArrayList<>(favorites.values());
-        if (sort == FavoriteSort.VOLUME_ASC) {
+        if (sort == FavoriteSort.VOLUME_ASC || sort == FavoriteSort.VOLUME_DESC) {
             HashMap<String, String> labels = storageVolumeNames();
+            Comparator<Object> byName = nameCollator();
             ordered.sort(Comparator.comparing(favorite -> labels.get(storageVolumeId(favorite.tree)),
-                Comparator.nullsLast(nameCollator())));
+                Comparator.nullsLast(sort == FavoriteSort.VOLUME_DESC ? byName.reversed() : byName)));
         } else if (sort == FavoriteSort.PROVIDER_ASC || sort == FavoriteSort.PROVIDER_DESC) {
             HashMap<String, String> labels = new HashMap<>();
             for (Favorite favorite : ordered) {
