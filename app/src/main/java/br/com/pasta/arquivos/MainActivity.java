@@ -46,6 +46,7 @@ import android.widget.ListView;
 import android.widget.PopupMenu;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -64,6 +65,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
@@ -78,6 +80,7 @@ public final class MainActivity extends Activity {
     static final int PALE = 0xFFEAE4FF;
     static final int WHITE = Color.WHITE;
     private static final int PICK_FOLDER = 41;
+    private static final String GROUP_FAVORITES = "groupFavoritesByStorage";
     private static final int GRANTS = Intent.FLAG_GRANT_READ_URI_PERMISSION
         | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
     private static final Locale PORTUGUESE = new Locale("pt", "BR");
@@ -182,6 +185,19 @@ public final class MainActivity extends Activity {
         FavoriteSort(String label, String confirmation) {
             this.label = label;
             this.confirmation = confirmation;
+        }
+    }
+
+    private enum FavoriteStorage {
+        INTERNAL("Armazenamento interno"),
+        EXTERNAL("Armazenamento externo"),
+        CLOUD("Armazenamento em nuvem"),
+        OTHER("Outros armazenamentos");
+
+        final String label;
+
+        FavoriteStorage(String label) {
+            this.label = label;
         }
     }
 
@@ -794,6 +810,14 @@ public final class MainActivity extends Activity {
         orderSize.leftMargin = dp(8);
         actions.addView(orderButton, orderSize);
         panel.addView(actions, dimensions(-1, -2));
+        Switch groupByStorage = new Switch(this);
+        groupByStorage.setText("Agrupar por armazenamento");
+        groupByStorage.setTextOn("Ativado");
+        groupByStorage.setTextOff("Desativado");
+        groupByStorage.setTextColor(INK);
+        groupByStorage.setMinHeight(dp(48));
+        groupByStorage.setChecked(preferences.getBoolean(GROUP_FAVORITES, false));
+        panel.addView(groupByStorage, dimensions(-1, -2));
         panel.addView(scroll, dimensions(-1, -2));
 
         Runnable refresh = () -> {
@@ -818,8 +842,15 @@ public final class MainActivity extends Activity {
                 }
             }
         }));
-        orderButton.setOnClickListener(view ->
-            populateFavorites(shortcuts, dialog, orderButton, sortButton, drag, !orderButton.isSelected()));
+        groupByStorage.setOnCheckedChangeListener((toggle, grouped) -> {
+            preferences.edit().putBoolean(GROUP_FAVORITES, grouped).apply();
+            refresh.run();
+        });
+        orderButton.setOnClickListener(view -> {
+            boolean reordering = !orderButton.isSelected();
+            groupByStorage.setVisibility(reordering ? View.GONE : View.VISIBLE);
+            populateFavorites(shortcuts, dialog, orderButton, sortButton, drag, reordering);
+        });
         populateFavorites(shortcuts, dialog, orderButton, sortButton, drag, false);
         dialog.show();
     }
@@ -1080,6 +1111,16 @@ public final class MainActivity extends Activity {
         return favorites.containsKey(current().uri) ? "Remover pasta atual" : "Favoritar pasta atual";
     }
 
+    private FavoriteStorage favoriteStorage(Uri tree, Map<String, StorageVolume> volumes,
+                                           Map<String, Boolean> cloudProviders) {
+        StorageVolume volume = volumes.get(storageVolumeId(tree));
+        if (volume != null) {
+            return volume.isRemovable() ? FavoriteStorage.EXTERNAL : FavoriteStorage.INTERNAL;
+        }
+        return cloudProviders.computeIfAbsent(tree.getAuthority(), this::isCloudStorageProvider)
+            ? FavoriteStorage.CLOUD : FavoriteStorage.OTHER;
+    }
+
     private void populateFavorites(LinearLayout shortcuts, AlertDialog dialog, Button orderButton,
                                    Button sortButton, FavoriteDrag drag, boolean reordering) {
         sortButton.setVisibility(!reordering && favorites.size() > 1 ? View.VISIBLE : View.GONE);
@@ -1095,7 +1136,28 @@ public final class MainActivity extends Activity {
             return;
         }
 
-        for (Favorite favorite : favorites.values()) {
+        List<Favorite> displayed = new ArrayList<>(favorites.values());
+        Map<Uri, FavoriteStorage> sections = new HashMap<>();
+        if (!reordering && preferences.getBoolean(GROUP_FAVORITES, false)) {
+            Map<String, StorageVolume> volumes = storageVolumesById();
+            Map<String, Boolean> cloudProviders = new HashMap<>();
+            for (Favorite favorite : displayed) {
+                sections.computeIfAbsent(favorite.tree, tree -> favoriteStorage(tree, volumes, cloudProviders));
+            }
+            displayed.sort(Comparator.comparing(favorite -> sections.get(favorite.tree)));
+        }
+        FavoriteStorage previousSection = null;
+        for (Favorite favorite : displayed) {
+            FavoriteStorage section = sections.get(favorite.tree);
+            if (section != previousSection) {
+                TextView heading = label(section.label, 14, ACCENT, true);
+                padding(heading, 4, 12, 4, 4);
+                if (Build.VERSION.SDK_INT >= 28) {
+                    heading.setAccessibilityHeading(true);
+                }
+                shortcuts.addView(heading, dimensions(-1, -2));
+                previousSection = section;
+            }
             Crumb folder = favorite.folder();
             LinearLayout shortcut = row();
             LinearLayout link = row();
