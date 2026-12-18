@@ -165,14 +165,16 @@ final class Documents {
             cursor.isNull(4) ? 0 : cursor.getLong(4), cursor.getInt(5));
     }
 
-    void createFolder(Uri parent, String name) throws IOException {
-        create(parent, Document.MIME_TYPE_DIR, name);
+    Uri createFolder(Uri parent, String name) throws IOException {
+        return create(parent, Document.MIME_TYPE_DIR, name);
     }
 
-    void rename(Uri uri, String name) throws IOException {
-        if (DocumentsContract.renameDocument(resolver, uri, name) == null) {
+    Uri rename(Uri uri, String name) throws IOException {
+        Uri renamed = DocumentsContract.renameDocument(resolver, uri, name);
+        if (renamed == null) {
             throw new IOException("Falha ao renomear");
         }
+        return renamed;
     }
 
     void delete(Uri uri) throws IOException {

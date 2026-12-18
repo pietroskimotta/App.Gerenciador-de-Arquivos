@@ -150,7 +150,8 @@ public final class MainActivity extends Activity {
         MOST_SUBFOLDERS("Mais subpastas primeiro", "Favoritos ordenados pela quantidade de subpastas."),
         FEWEST_SUBFOLDERS("Menos subpastas primeiro", "Favoritos ordenados das pastas com menos subpastas às com mais."),
         MODIFIED_RECENT("Modificadas mais recentemente", "Favoritos ordenados pela data da última modificação."),
-        MODIFIED_OLDEST("Modificadas há mais tempo", "Favoritos ordenados da modificação mais antiga à mais recente.");
+        MODIFIED_OLDEST("Modificadas há mais tempo", "Favoritos ordenados da modificação mais antiga à mais recente."),
+        CREATED_RECENT("Criadas mais recentemente", "Favoritos ordenados pela data de criação registrada.");
 
         final String label;
         final String confirmation;
@@ -781,7 +782,12 @@ public final class MainActivity extends Activity {
             } else {
                 sortFavorites(sort);
                 refresh.run();
-                toast(sort.confirmation);
+                if (sort == FavoriteSort.CREATED_RECENT && favorites.values().stream()
+                        .noneMatch(favorite -> folderCreationTime(favorite.folder().uri) > 0L)) {
+                    toast("Nenhum favorito tem data de criação registrada.");
+                } else {
+                    toast(sort.confirmation);
+                }
             }
         }));
         orderButton.setOnClickListener(view ->
@@ -890,7 +896,10 @@ public final class MainActivity extends Activity {
 
     private void sortFavorites(FavoriteSort sort) {
         List<Favorite> ordered = new ArrayList<>(favorites.values());
-        if (sort == FavoriteSort.MOST_ACCESSED || sort == FavoriteSort.LEAST_ACCESSED) {
+        if (sort == FavoriteSort.CREATED_RECENT) {
+            ordered.sort(Comparator.comparingLong((Favorite favorite) ->
+                folderCreationTime(favorite.folder().uri)).reversed());
+        } else if (sort == FavoriteSort.MOST_ACCESSED || sort == FavoriteSort.LEAST_ACCESSED) {
             Comparator<Favorite> byFrequency = Comparator.comparingLong(favorite -> favorite.accessCount);
             ordered.sort(sort == FavoriteSort.MOST_ACCESSED ? byFrequency.reversed() : byFrequency);
         } else if (sort == FavoriteSort.LAST_ACCESS_RECENT || sort == FavoriteSort.LAST_ACCESS_OLDEST) {
@@ -1416,15 +1425,35 @@ public final class MainActivity extends Activity {
 
     private void createFolder() {
         Uri parent = current().uri;
-        askName("Nova pasta", "", "Criar", name ->
-            mutate(() -> documents.createFolder(parent, name), "Pasta criada.", "Não foi possível criar a pasta.", false));
+        askName("Nova pasta", "", "Criar", name -> mutate(() -> {
+            Uri created = documents.createFolder(parent, name);
+            preferences.edit().putLong(folderCreationKey(created), System.currentTimeMillis()).apply();
+        }, "Pasta criada.", "Não foi possível criar a pasta.", false));
+    }
+
+    private static String folderCreationKey(Uri folder) {
+        Uri document = DocumentsContract.buildDocumentUri(folder.getAuthority(), DocumentsContract.getDocumentId(folder));
+        return "folderCreatedAt:" + document;
+    }
+
+    private long folderCreationTime(Uri folder) {
+        return preferences.getLong(folderCreationKey(folder), 0L);
     }
 
     private void rename(Documents.Entry entry) {
         askName("Renomear", entry.name, "Salvar", name -> {
             if (!entry.name.equals(name)) {
-                mutate(() -> documents.rename(entry.uri, name), "Item renomeado.",
-                    "Não foi possível renomear o item.", false);
+                mutate(() -> {
+                    Uri renamed = documents.rename(entry.uri, name);
+                    if (entry.folder()) {
+                        String previousKey = folderCreationKey(entry.uri);
+                        String renamedKey = folderCreationKey(renamed);
+                        long createdAt = folderCreationTime(entry.uri);
+                        if (createdAt > 0L && !previousKey.equals(renamedKey)) {
+                            preferences.edit().remove(previousKey).putLong(renamedKey, createdAt).apply();
+                        }
+                    }
+                }, "Item renomeado.", "Não foi possível renomear o item.", false);
             }
         });
     }
@@ -1437,7 +1466,12 @@ public final class MainActivity extends Activity {
             .setMessage(message)
             .setNegativeButton("Cancelar", null)
             .setPositiveButton("Excluir", (dialog, which) ->
-                mutate(() -> documents.delete(entry.uri), "Item excluído.", "Não foi possível excluir o item.", false))
+                mutate(() -> {
+                    documents.delete(entry.uri);
+                    if (entry.folder()) {
+                        preferences.edit().remove(folderCreationKey(entry.uri)).apply();
+                    }
+                }, "Item excluído.", "Não foi possível excluir o item.", false))
             .show();
     }
 
