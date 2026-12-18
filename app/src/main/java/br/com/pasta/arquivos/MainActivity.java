@@ -1147,15 +1147,11 @@ public final class MainActivity extends Activity {
             displayed.sort(Comparator.comparing(favorite -> sections.get(favorite.tree)));
         }
         FavoriteStorage previousSection = null;
+        LinearLayout rows = shortcuts;
         for (Favorite favorite : displayed) {
             FavoriteStorage section = sections.get(favorite.tree);
             if (section != previousSection) {
-                TextView heading = label(section.label, 14, ACCENT, true);
-                padding(heading, 4, 12, 4, 4);
-                if (Build.VERSION.SDK_INT >= 28) {
-                    heading.setAccessibilityHeading(true);
-                }
-                shortcuts.addView(heading, dimensions(-1, -2));
+                rows = addFavoriteSection(shortcuts, section);
                 previousSection = section;
             }
             Crumb folder = favorite.folder();
@@ -1203,8 +1199,34 @@ public final class MainActivity extends Activity {
                 });
                 shortcut.addView(remove, dimensions(48, 48));
             }
-            add(shortcuts, shortcut, -1, -2, 6);
+            add(rows, shortcut, -1, -2, 6);
         }
+    }
+
+    private LinearLayout addFavoriteSection(LinearLayout shortcuts, FavoriteStorage section) {
+        String preferenceKey = "collapsedFavoriteSection." + section.name();
+        LinearLayout body = column();
+        Button heading = button(section.label, false, () -> {});
+        heading.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        heading.setMinimumHeight(dp(48));
+        if (Build.VERSION.SDK_INT >= 28) {
+            heading.setAccessibilityHeading(true);
+        }
+
+        Consumer<Boolean> showCollapsed = collapsed -> {
+            body.setVisibility(collapsed ? View.GONE : View.VISIBLE);
+            heading.setText((collapsed ? "▸  " : "▾  ") + section.label);
+            heading.setContentDescription((collapsed ? "Expandir " : "Recolher ") + section.label);
+        };
+        showCollapsed.accept(preferences.getBoolean(preferenceKey, false));
+        heading.setOnClickListener(view -> {
+            boolean collapsed = body.getVisibility() == View.VISIBLE;
+            preferences.edit().putBoolean(preferenceKey, collapsed).apply();
+            showCollapsed.accept(collapsed);
+        });
+        add(shortcuts, heading, -1, -2, 10);
+        shortcuts.addView(body, dimensions(-1, -2));
+        return body;
     }
 
     private void addFavoriteArrow(LinearLayout row, String icon, String description,
