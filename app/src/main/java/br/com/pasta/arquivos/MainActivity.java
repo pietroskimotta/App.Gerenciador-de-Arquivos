@@ -1145,6 +1145,16 @@ public final class MainActivity extends Activity {
                 sections.computeIfAbsent(favorite.tree, tree -> favoriteStorage(tree, volumes, cloudProviders));
             }
             displayed.sort(Comparator.comparing(favorite -> sections.get(favorite.tree)));
+            Button collapseAll = button("Recolher todas as seções", false, () -> {
+                SharedPreferences.Editor editor = preferences.edit();
+                for (FavoriteStorage section : new LinkedHashSet<>(sections.values())) {
+                    editor.putBoolean(favoriteSectionPreferenceKey(section), true);
+                }
+                editor.apply();
+                populateFavorites(shortcuts, dialog, orderButton, sortButton, drag, false);
+            });
+            collapseAll.setMinimumHeight(dp(48));
+            shortcuts.addView(collapseAll, dimensions(-1, -2));
         }
         FavoriteStorage previousSection = null;
         LinearLayout rows = shortcuts;
@@ -1203,8 +1213,12 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private static String favoriteSectionPreferenceKey(FavoriteStorage section) {
+        return "collapsedFavoriteSection." + section.name();
+    }
+
     private LinearLayout addFavoriteSection(LinearLayout shortcuts, FavoriteStorage section) {
-        String preferenceKey = "collapsedFavoriteSection." + section.name();
+        String preferenceKey = favoriteSectionPreferenceKey(section);
         LinearLayout body = column();
         Button heading = button(section.label, false, () -> {});
         heading.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
