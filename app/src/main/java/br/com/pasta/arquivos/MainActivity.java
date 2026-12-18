@@ -170,6 +170,7 @@ public final class MainActivity extends Activity {
         VOLUME_ASC("Volume de armazenamento de A a Z", "Favoritos ordenados pelo nome do volume de A a Z."),
         VOLUME_DESC("Volume de armazenamento de Z a A", "Favoritos ordenados pelo nome do volume de Z a A."),
         INTERNAL_FIRST("Armazenamento interno primeiro", "Favoritos do armazenamento interno no início."),
+        INTERNAL_LAST("Armazenamento interno por último", "Favoritos do armazenamento interno no fim."),
         EXTERNAL_FIRST("Armazenamento externo primeiro", "Favoritos do armazenamento externo no início."),
         EXTERNAL_LAST("Armazenamento externo por último", "Favoritos do armazenamento externo no fim."),
         CLOUD_FIRST("Armazenamento em nuvem primeiro", "Favoritos do armazenamento em nuvem no início."),
@@ -928,14 +929,15 @@ public final class MainActivity extends Activity {
             HashMap<String, Boolean> cloudProviders = new HashMap<>();
             ordered.sort(Comparator.comparing(favorite -> cloudProviders.computeIfAbsent(
                 favorite.tree.getAuthority(), this::isCloudStorageProvider) != preferCloud));
-        } else if (sort == FavoriteSort.INTERNAL_FIRST || sort == FavoriteSort.EXTERNAL_FIRST
-                || sort == FavoriteSort.EXTERNAL_LAST) {
-            boolean matchRemovable = sort != FavoriteSort.INTERNAL_FIRST;
+        } else if (sort == FavoriteSort.INTERNAL_FIRST || sort == FavoriteSort.INTERNAL_LAST
+                || sort == FavoriteSort.EXTERNAL_FIRST || sort == FavoriteSort.EXTERNAL_LAST) {
+            boolean matchRemovable = sort == FavoriteSort.EXTERNAL_FIRST || sort == FavoriteSort.EXTERNAL_LAST;
+            boolean placeLast = sort == FavoriteSort.INTERNAL_LAST || sort == FavoriteSort.EXTERNAL_LAST;
             HashMap<String, StorageVolume> volumes = storageVolumesById();
             ordered.sort(Comparator.comparing(favorite -> {
                 StorageVolume volume = volumes.get(storageVolumeId(favorite.tree));
                 boolean matches = volume != null && volume.isRemovable() == matchRemovable;
-                return sort == FavoriteSort.EXTERNAL_LAST ? matches : !matches;
+                return placeLast ? matches : !matches;
             }));
         } else if (sort == FavoriteSort.VOLUME_ASC || sort == FavoriteSort.VOLUME_DESC) {
             HashMap<String, String> labels = storageVolumeNames();
