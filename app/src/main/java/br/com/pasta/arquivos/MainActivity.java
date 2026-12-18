@@ -147,7 +147,8 @@ public final class MainActivity extends Activity {
         SMALLEST("Menores primeiro", "Favoritos ordenados das menores às maiores."),
         MOST_FILES("Mais arquivos primeiro", "Favoritos ordenados pela quantidade de arquivos."),
         FEWEST_FILES("Menos arquivos primeiro", "Favoritos ordenados das pastas com menos arquivos às com mais."),
-        MOST_SUBFOLDERS("Mais subpastas primeiro", "Favoritos ordenados pela quantidade de subpastas.");
+        MOST_SUBFOLDERS("Mais subpastas primeiro", "Favoritos ordenados pela quantidade de subpastas."),
+        FEWEST_SUBFOLDERS("Menos subpastas primeiro", "Favoritos ordenados das pastas com menos subpastas às com mais.");
 
         final String label;
         final String confirmation;
@@ -772,7 +773,7 @@ public final class MainActivity extends Activity {
         sortButton.setOnClickListener(view -> showFavoriteSortOptions(view, sort -> {
             if (sort == FavoriteSort.LARGEST || sort == FavoriteSort.SMALLEST
                     || sort == FavoriteSort.MOST_FILES || sort == FavoriteSort.FEWEST_FILES
-                    || sort == FavoriteSort.MOST_SUBFOLDERS) {
+                    || sort == FavoriteSort.MOST_SUBFOLDERS || sort == FavoriteSort.FEWEST_SUBFOLDERS) {
                 sortFavoritesByContents(sort, dialog, refresh);
             } else {
                 sortFavorites(sort);
@@ -807,6 +808,7 @@ public final class MainActivity extends Activity {
                 progressTitle = "Contando os arquivos das pastas…";
                 break;
             case MOST_SUBFOLDERS:
+            case FEWEST_SUBFOLDERS:
                 measure = Documents.FolderMeasure.SUBFOLDER_COUNT;
                 progressTitle = "Contando as subpastas…";
                 break;
@@ -815,7 +817,8 @@ public final class MainActivity extends Activity {
                 progressTitle = "Calculando o tamanho das pastas…";
                 break;
         }
-        boolean ascending = sort == FavoriteSort.SMALLEST || sort == FavoriteSort.FEWEST_FILES;
+        boolean ascending = sort == FavoriteSort.SMALLEST || sort == FavoriteSort.FEWEST_FILES
+            || sort == FavoriteSort.FEWEST_SUBFOLDERS;
         List<Favorite> ordered = new ArrayList<>(favorites.values());
         CancellationSignal signal = new CancellationSignal();
         AlertDialog progress = new AlertDialog.Builder(this)
