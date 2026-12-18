@@ -171,6 +171,7 @@ public final class MainActivity extends Activity {
         VOLUME_DESC("Volume de armazenamento de Z a A", "Favoritos ordenados pelo nome do volume de Z a A."),
         INTERNAL_FIRST("Armazenamento interno primeiro", "Favoritos do armazenamento interno no início."),
         EXTERNAL_FIRST("Armazenamento externo primeiro", "Favoritos do armazenamento externo no início."),
+        EXTERNAL_LAST("Armazenamento externo por último", "Favoritos do armazenamento externo no fim."),
         CLOUD_FIRST("Armazenamento em nuvem primeiro", "Favoritos do armazenamento em nuvem no início."),
         CLOUD_LAST("Armazenamento em nuvem por último", "Favoritos do armazenamento em nuvem no fim.");
 
@@ -927,12 +928,14 @@ public final class MainActivity extends Activity {
             HashMap<String, Boolean> cloudProviders = new HashMap<>();
             ordered.sort(Comparator.comparing(favorite -> cloudProviders.computeIfAbsent(
                 favorite.tree.getAuthority(), this::isCloudStorageProvider) != preferCloud));
-        } else if (sort == FavoriteSort.INTERNAL_FIRST || sort == FavoriteSort.EXTERNAL_FIRST) {
-            boolean preferRemovable = sort == FavoriteSort.EXTERNAL_FIRST;
+        } else if (sort == FavoriteSort.INTERNAL_FIRST || sort == FavoriteSort.EXTERNAL_FIRST
+                || sort == FavoriteSort.EXTERNAL_LAST) {
+            boolean matchRemovable = sort != FavoriteSort.INTERNAL_FIRST;
             HashMap<String, StorageVolume> volumes = storageVolumesById();
             ordered.sort(Comparator.comparing(favorite -> {
                 StorageVolume volume = volumes.get(storageVolumeId(favorite.tree));
-                return volume == null || volume.isRemovable() != preferRemovable;
+                boolean matches = volume != null && volume.isRemovable() == matchRemovable;
+                return sort == FavoriteSort.EXTERNAL_LAST ? matches : !matches;
             }));
         } else if (sort == FavoriteSort.VOLUME_ASC || sort == FavoriteSort.VOLUME_DESC) {
             HashMap<String, String> labels = storageVolumeNames();
