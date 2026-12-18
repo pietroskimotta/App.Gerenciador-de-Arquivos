@@ -86,7 +86,7 @@ public final class MainActivity extends Activity {
     private final LinkedHashSet<Uri> selected = new LinkedHashSet<>();
     private List<Documents.Entry> entries = new ArrayList<>();
     private Documents documents;
-    private AlertDialog favoriteSizeProgress;
+    private AlertDialog favoriteScanProgress;
     private SharedPreferences preferences;
     private Uri tree;
     private Transfer transfer;
@@ -144,7 +144,8 @@ public final class MainActivity extends Activity {
         MOST_ACCESSED("Mais acessadas primeiro", "Favoritos ordenados pela frequência de acesso."),
         LEAST_ACCESSED("Menos acessadas primeiro", "Favoritos ordenados das menos acessadas às mais acessadas."),
         LARGEST("Maiores primeiro", "Favoritos ordenados por tamanho."),
-        SMALLEST("Menores primeiro", "Favoritos ordenados das menores às maiores.");
+        SMALLEST("Menores primeiro", "Favoritos ordenados das menores às maiores."),
+        MOST_FILES("Mais arquivos primeiro", "Favoritos ordenados pela quantidade de arquivos.");
 
         final String label;
         final String confirmation;
@@ -346,8 +347,8 @@ public final class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         closed = true;
-        if (favoriteSizeProgress != null) {
-            favoriteSizeProgress.dismiss();
+        if (favoriteScanProgress != null) {
+            favoriteScanProgress.dismiss();
         }
         if (batch != null) {
             batch.listener = null;
@@ -767,8 +768,8 @@ public final class MainActivity extends Activity {
             scroll.scrollTo(0, 0);
         };
         sortButton.setOnClickListener(view -> showFavoriteSortOptions(view, sort -> {
-            if (sort == FavoriteSort.LARGEST || sort == FavoriteSort.SMALLEST) {
-                sortFavoritesBySize(sort, dialog, refresh);
+            if (sort == FavoriteSort.LARGEST || sort == FavoriteSort.SMALLEST || sort == FavoriteSort.MOST_FILES) {
+                sortFavoritesByContents(sort, dialog, refresh);
             } else {
                 sortFavorites(sort);
                 refresh.run();
@@ -792,42 +793,45 @@ public final class MainActivity extends Activity {
         menu.show();
     }
 
-    private void sortFavoritesBySize(FavoriteSort sort, AlertDialog favoritesDialog, Runnable refresh) {
+    private void sortFavoritesByContents(FavoriteSort sort, AlertDialog favoritesDialog, Runnable refresh) {
+        boolean countFiles = sort == FavoriteSort.MOST_FILES;
         List<Favorite> ordered = new ArrayList<>(favorites.values());
         CancellationSignal signal = new CancellationSignal();
         AlertDialog progress = new AlertDialog.Builder(this)
-            .setTitle("Calculando o tamanho das pastas…")
+            .setTitle(countFiles ? "Contando os arquivos das pastas…" : "Calculando o tamanho das pastas…")
             .setNegativeButton("Cancelar", null)
             .create();
         progress.setOnDismissListener(dismissed -> {
             signal.cancel();
-            if (favoriteSizeProgress == progress) {
-                favoriteSizeProgress = null;
+            if (favoriteScanProgress == progress) {
+                favoriteScanProgress = null;
             }
         });
-        favoriteSizeProgress = progress;
+        favoriteScanProgress = progress;
         progress.show();
 
         io.execute(() -> {
-            HashMap<Uri, Long> sizes = new HashMap<>();
+            HashMap<Uri, Long> totals = new HashMap<>();
             for (Favorite favorite : ordered) {
                 if (signal.isCanceled()) {
                     return;
                 }
                 Uri folder = favorite.folder().uri;
                 try {
-                    sizes.put(folder, documents.folderSize(folder, signal));
+                    long total = countFiles ? documents.folderFileCount(folder, signal)
+                        : documents.folderSize(folder, signal);
+                    totals.put(folder, total);
                 } catch (IOException | RuntimeException failure) {
                     if (signal.isCanceled()) {
                         return;
                     }
-                    Log.w("Pasta", "Could not calculate favorite folder size", failure);
+                    Log.w("Pasta", "Could not measure favorite folder", failure);
                 }
             }
-            Comparator<Favorite> bySize = Comparator.comparingLong(favorite ->
-                sizes.getOrDefault(favorite.folder().uri, 0L));
-            ordered.sort(Comparator.comparing((Favorite favorite) -> !sizes.containsKey(favorite.folder().uri))
-                .thenComparing(sort == FavoriteSort.LARGEST ? bySize.reversed() : bySize));
+            Comparator<Favorite> byTotal = Comparator.comparingLong(favorite ->
+                totals.getOrDefault(favorite.folder().uri, 0L));
+            ordered.sort(Comparator.comparing((Favorite favorite) -> !totals.containsKey(favorite.folder().uri))
+                .thenComparing(sort == FavoriteSort.SMALLEST ? byTotal : byTotal.reversed()));
 
             runOnUiThread(() -> {
                 if (closed || !progress.isShowing()) {
@@ -837,8 +841,12 @@ public final class MainActivity extends Activity {
                 if (favoritesDialog.isShowing()) {
                     saveFavoriteOrder(ordered);
                     refresh.run();
-                    toast(sizes.size() == ordered.size() ? sort.confirmation
-                        : "Pastas com tamanho indisponível ficaram no fim.");
+                    if (totals.size() == ordered.size()) {
+                        toast(sort.confirmation);
+                    } else {
+                        toast(countFiles ? "Pastas com contagem indisponível ficaram no fim."
+                            : "Pastas com tamanho indisponível ficaram no fim.");
+                    }
                 }
             });
         });

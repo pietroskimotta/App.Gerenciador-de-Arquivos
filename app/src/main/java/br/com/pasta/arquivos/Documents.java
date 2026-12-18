@@ -114,6 +114,14 @@ final class Documents {
     }
 
     long folderSize(Uri root, CancellationSignal signal) throws IOException {
+        return measureFolder(root, signal, false);
+    }
+
+    long folderFileCount(Uri root, CancellationSignal signal) throws IOException {
+        return measureFolder(root, signal, true);
+    }
+
+    private long measureFolder(Uri root, CancellationSignal signal, boolean countFiles) throws IOException {
         signal.throwIfCanceled();
         if (!read(root).folder()) {
             throw new IOException("Pasta indisponível");
@@ -131,6 +139,8 @@ final class Documents {
                 }
                 if (child.folder()) {
                     pending.push(child.uri);
+                } else if (countFiles) {
+                    total++;
                 } else if (child.size < 0L) {
                     throw new IOException("Tamanho indisponível");
                 } else {
