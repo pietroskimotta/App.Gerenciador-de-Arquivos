@@ -157,7 +157,7 @@ final class Documents {
         }
     }
 
-    private Entry readFolder(Uri root, CancellationSignal signal) throws IOException {
+    Entry readFolder(Uri root, CancellationSignal signal) throws IOException {
         signal.throwIfCanceled();
         Entry folder = read(root, signal);
         if (!folder.folder()) {
@@ -167,7 +167,11 @@ final class Documents {
     }
 
     FolderContents folderContents(Uri root, CancellationSignal signal) throws IOException {
-        readFolder(root, signal);
+        return folderContents(readFolder(root, signal), signal);
+    }
+
+    FolderContents folderContents(Entry folder, CancellationSignal signal) throws IOException {
+        Uri root = folder.uri;
         long bytes = 0L;
         long files = 0L;
         long subfolders = 0L;
