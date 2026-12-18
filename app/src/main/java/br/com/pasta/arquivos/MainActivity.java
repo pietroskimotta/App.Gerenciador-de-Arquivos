@@ -171,7 +171,8 @@ public final class MainActivity extends Activity {
         VOLUME_DESC("Volume de armazenamento de Z a A", "Favoritos ordenados pelo nome do volume de Z a A."),
         INTERNAL_FIRST("Armazenamento interno primeiro", "Favoritos do armazenamento interno no início."),
         EXTERNAL_FIRST("Armazenamento externo primeiro", "Favoritos do armazenamento externo no início."),
-        CLOUD_FIRST("Armazenamento em nuvem primeiro", "Favoritos do armazenamento em nuvem no início.");
+        CLOUD_FIRST("Armazenamento em nuvem primeiro", "Favoritos do armazenamento em nuvem no início."),
+        CLOUD_LAST("Armazenamento em nuvem por último", "Favoritos do armazenamento em nuvem no fim.");
 
         final String label;
         final String confirmation;
@@ -921,10 +922,11 @@ public final class MainActivity extends Activity {
 
     private void sortFavorites(FavoriteSort sort) {
         List<Favorite> ordered = new ArrayList<>(favorites.values());
-        if (sort == FavoriteSort.CLOUD_FIRST) {
+        if (sort == FavoriteSort.CLOUD_FIRST || sort == FavoriteSort.CLOUD_LAST) {
+            boolean preferCloud = sort == FavoriteSort.CLOUD_FIRST;
             HashMap<String, Boolean> cloudProviders = new HashMap<>();
-            ordered.sort(Comparator.comparing(favorite -> !cloudProviders.computeIfAbsent(
-                favorite.tree.getAuthority(), this::isCloudStorageProvider)));
+            ordered.sort(Comparator.comparing(favorite -> cloudProviders.computeIfAbsent(
+                favorite.tree.getAuthority(), this::isCloudStorageProvider) != preferCloud));
         } else if (sort == FavoriteSort.INTERNAL_FIRST || sort == FavoriteSort.EXTERNAL_FIRST) {
             boolean preferRemovable = sort == FavoriteSort.EXTERNAL_FIRST;
             HashMap<String, StorageVolume> volumes = storageVolumesById();
