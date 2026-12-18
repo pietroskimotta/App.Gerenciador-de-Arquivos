@@ -10,6 +10,7 @@ Se o seletor do Android mostrar apenas **Recentes**, abra o menu de três pontos
 
 - No ícone **Tema** na barra superior, escolha **Claro**, **Escuro** ou **Sistema** (padrão). A escolha fica salva. Em **Sistema**, o PietroFiles segue a aparência definida no Android.
 - Em **Tema → Cor de destaque**, escolha se quer personalizar o tema claro ou escuro e selecione uma cor na paleta. Cada tema salva sua própria cor. Em **Sistema**, o app aplica a cor correspondente à aparência ativa. Escolha **Padrão (roxo)** para restaurar a cor original daquele tema.
+- Na paleta de um tema, toque em **Código HEX** e digite uma cor como `#3A6FD8`. O código aceita seis dígitos, com ou sem `#`. A prévia e os botões principais usam a cor informada. O app ajusta a tonalidade de textos e ícones quando necessário para manter o contraste.
 - Toque em uma subpasta para navegar. Use o caminho na parte superior ou o botão Voltar para subir um nível.
 - Busque por nome na pasta atual ou ordene por nome, data de modificação ou tamanho.
 - Toque em um arquivo para abri-lo com um app compatível. Use o menu de três pontos para compartilhar, renomear, excluir, copiar ou mover.

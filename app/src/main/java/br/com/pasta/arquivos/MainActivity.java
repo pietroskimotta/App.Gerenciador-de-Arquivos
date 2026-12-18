@@ -40,6 +40,7 @@ import android.view.inputmethod.InputMethodManager;
 import android.widget.ArrayAdapter;
 import android.widget.BaseAdapter;
 import android.widget.Button;
+import android.widget.CheckedTextView;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
@@ -108,7 +109,7 @@ public final class MainActivity extends Activity {
     private ThemeMode themeMode;
     private boolean darkTheme;
     private AppColors colors;
-    private AccentPalette activeAccent;
+    private AccentChoice activeAccent;
     private Uri tree;
     private Transfer transfer;
     private BatchJob batch;
@@ -175,20 +176,21 @@ public final class MainActivity extends Activity {
         final int text;
         final int secondaryText;
         final int accent;
+        final int buttonAccent;
         final int onAccent;
         final int tint;
         final int imageTint;
         final int fileTint;
 
-        AppColors(MainActivity activity, boolean dark, AccentPalette palette) {
+        AppColors(MainActivity activity, boolean dark, AccentChoice choice) {
             background = activity.getColor(dark ? R.color.dark_background : R.color.light_background);
             surface = dark ? activity.getColor(R.color.dark_surface) : Color.WHITE;
             text = dark ? 0xFFF3EFF9 : 0xFF221D3B;
             secondaryText = dark ? 0xFFBFB6D1 : 0xFF655F7A;
-            accent = palette.color(activity, dark);
-            onAccent = dark ? 0xFF241843 : Color.WHITE;
-            tint = palette == AccentPalette.DEFAULT ? (dark ? 0xFF322746 : 0xFFEAE4FF)
-                : blend(background, accent, 0.14f);
+            buttonAccent = choice.color(activity, dark);
+            accent = choice.isCustom() ? readableAccent(buttonAccent, background, surface, dark) : buttonAccent;
+            onAccent = choice.isCustom() ? textOnColor(buttonAccent) : (dark ? 0xFF241843 : Color.WHITE);
+            tint = choice.isDefault() ? (dark ? 0xFF322746 : 0xFFEAE4FF) : blend(background, accent, 0.14f);
             imageTint = dark ? 0xFF223A34 : 0xFFE3F3EE;
             fileTint = dark ? 0xFF2A2D44 : 0xFFEDF0FA;
         }
@@ -375,7 +377,7 @@ public final class MainActivity extends Activity {
         darkTheme = themeMode.isDark(getResources().getConfiguration());
         setTheme(darkTheme ? R.style.AppThemeDark : R.style.AppThemeLight);
         activeAccent = preferredAccent(darkTheme);
-        activeAccent.apply(this, darkTheme);
+        activeAccent.palette.apply(this, darkTheme);
         super.onCreate(state);
         colors = new AppColors(this, darkTheme, activeAccent);
         documents = new Documents(getContentResolver());
@@ -543,7 +545,7 @@ public final class MainActivity extends Activity {
         hideKeyboard();
         ThemeMode[] modes = ThemeMode.values();
         CharSequence[] labels = {ThemeMode.SYSTEM.label, ThemeMode.LIGHT.label, ThemeMode.DARK.label};
-        new AlertDialog.Builder(this)
+        dialogBuilder()
             .setTitle(R.string.theme_title)
             .setSingleChoiceItems(labels, themeMode.ordinal(), (dialog, which) -> {
                 ThemeMode choice = modes[which];
@@ -565,13 +567,13 @@ public final class MainActivity extends Activity {
         return dark ? DARK_ACCENT_PREFERENCE : LIGHT_ACCENT_PREFERENCE;
     }
 
-    private AccentPalette preferredAccent(boolean dark) {
-        return AccentPalette.fromPreference(preferences.getString(accentPreferenceKey(dark), null));
+    private AccentChoice preferredAccent(boolean dark) {
+        return AccentChoice.fromPreference(preferences.getString(accentPreferenceKey(dark), null));
     }
 
     private void chooseAccentTheme() {
-        String[] choices = {"Tema claro · " + preferredAccent(false).label, "Tema escuro · " + preferredAccent(true).label};
-        new AlertDialog.Builder(this)
+        String[] choices = {"Tema claro · " + preferredAccent(false).label(), "Tema escuro · " + preferredAccent(true).label()};
+        dialogBuilder()
             .setTitle("Cor de destaque")
             .setItems(choices, (dialog, which) -> chooseAccent(which == 1))
             .setNegativeButton("Cancelar", null)
@@ -579,7 +581,7 @@ public final class MainActivity extends Activity {
     }
 
     private void chooseAccent(boolean dark) {
-        AccentPalette current = preferredAccent(dark);
+        AccentChoice current = preferredAccent(dark);
         AccentPalette[] palettes = AccentPalette.values();
         String[] labels = new String[palettes.length];
         for (int index = 0; index < palettes.length; index++) {
@@ -597,22 +599,102 @@ public final class MainActivity extends Activity {
                 return row;
             }
         };
-        new AlertDialog.Builder(this)
+        dialogBuilder()
             .setTitle(dark ? "Cor do tema escuro" : "Cor do tema claro")
-            .setSingleChoiceItems(options, current.ordinal(), (dialog, which) -> {
+            .setSingleChoiceItems(options, current.isCustom() ? -1 : current.palette.ordinal(), (dialog, which) -> {
                 dialog.dismiss();
-                AccentPalette choice = palettes[which];
-                if (choice != current) {
-                    preferences.edit().putString(accentPreferenceKey(dark), choice.name()).apply();
-                    if (dark == darkTheme) {
-                        recreate();
-                    } else {
-                        toast(dark ? "Cor salva para o tema escuro." : "Cor salva para o tema claro.");
-                    }
-                }
+                saveAccent(dark, palettes[which].name());
             })
+            .setNeutralButton("Código HEX", (dialog, which) -> chooseHexAccent(dark, current))
             .setNegativeButton("Cancelar", null)
             .show();
+    }
+
+    private void chooseHexAccent(boolean dark, AccentChoice current) {
+        LinearLayout panel = column();
+        padding(panel, 24, 8, 24, 8);
+        TextView instructions = label("Digite seis dígitos hexadecimais, como #3A6FD8.", 14,
+            colors.secondaryText, false);
+        panel.addView(instructions);
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+        input.setHint("#RRGGBB");
+        input.setText(AccentChoice.formatHex(current.color(this, dark)));
+        input.setSelectAllOnFocus(true);
+        styleAccentInput(input);
+        add(panel, input, -1, -2, 8);
+
+        TextView preview = label("Prévia do destaque", 14, colors.text, true);
+        preview.setGravity(Gravity.CENTER);
+        add(panel, preview, -1, 48, 10);
+        Runnable updatePreview = () -> {
+            Integer color = AccentChoice.parseHex(input.getText().toString());
+            preview.setBackground(shape(color == null ? colors.tint : color, 12));
+            preview.setTextColor(color == null ? colors.text : textOnColor(color));
+        };
+        updatePreview.run();
+        input.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence text, int start, int before, int count) {
+                updatePreview.run();
+            }
+            @Override public void afterTextChanged(Editable text) {}
+        });
+
+        AlertDialog dialog = dialogBuilder()
+            .setTitle(dark ? "Código HEX do tema escuro" : "Código HEX do tema claro")
+            .setView(panel)
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Salvar", null)
+            .create();
+        dialog.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+            Integer color = AccentChoice.parseHex(input.getText().toString());
+            if (color == null) {
+                input.setError("Use seis dígitos de 0 a 9 ou de A a F.");
+                return;
+            }
+            dialog.dismiss();
+            saveAccent(dark, AccentChoice.formatHex(color));
+        });
+    }
+
+    private void saveAccent(boolean dark, String value) {
+        String key = accentPreferenceKey(dark);
+        if (value.equals(preferences.getString(key, AccentPalette.DEFAULT.name()))) {
+            return;
+        }
+        preferences.edit().putString(key, value).apply();
+        if (dark == darkTheme) {
+            recreate();
+        } else {
+            toast(dark ? "Cor salva para o tema escuro." : "Cor salva para o tema claro.");
+        }
+    }
+
+    private static int textOnColor(int color) {
+        return Color.luminance(color) >= 0.179f ? Color.BLACK : Color.WHITE;
+    }
+
+    private static int readableAccent(int color, int background, int surface, boolean dark) {
+        int target = dark ? Color.WHITE : Color.BLACK;
+        // Preserve the submitted HEX on filled buttons. Adjust foregrounds against the app surfaces.
+        for (int step = 0; step < 32; step++) {
+            int candidate = blend(color, target, step / 32f);
+            if (contrast(candidate, background) >= 4.5f && contrast(candidate, surface) >= 4.5f
+                    && contrast(candidate, blend(background, candidate, 0.14f)) >= 4.5f) {
+                return candidate;
+            }
+        }
+        return target;
+    }
+
+    private static float contrast(int first, int second) {
+        float one = Color.luminance(first) + 0.05f;
+        float two = Color.luminance(second) + 0.05f;
+        return Math.max(one, two) / Math.min(one, two);
     }
 
     private static int blend(int background, int accent, float amount) {
@@ -623,7 +705,7 @@ public final class MainActivity extends Activity {
     }
 
     int illustrationColor(int original, float amount) {
-        return activeAccent == AccentPalette.DEFAULT ? original : blend(colors.background, colors.accent, amount);
+        return activeAccent.isDefault() ? original : blend(colors.background, colors.accent, amount);
     }
 
     boolean isDarkTheme() {
@@ -682,6 +764,7 @@ public final class MainActivity extends Activity {
         searchBox.setBackground(shape(colors.surface, 16));
         searchBox.addView(new Glyph(this, "search", colors.accent, Color.TRANSPARENT, 0, 21), dimensions(28, 48));
         search = new EditText(this);
+        styleAccentInput(search);
         search.setSingleLine(true);
         search.setTextSize(15);
         search.setTextColor(colors.text);
@@ -958,7 +1041,7 @@ public final class MainActivity extends Activity {
         LinearLayout shortcuts = column();
         ScrollView scroll = new ScrollView(this);
 
-        AlertDialog dialog = new AlertDialog.Builder(this)
+        AlertDialog dialog = dialogBuilder()
             .setTitle("Favoritos")
             .setView(panel)
             .setPositiveButton("Fechar", null)
@@ -982,6 +1065,7 @@ public final class MainActivity extends Activity {
         actions.addView(orderButton, orderSize);
         panel.addView(actions, dimensions(-1, -2));
         Switch groupByStorage = new Switch(this);
+        styleAccentSwitch(groupByStorage);
         groupByStorage.setText("Agrupar por armazenamento");
         groupByStorage.setTextOn("Ativado");
         groupByStorage.setTextOff("Desativado");
@@ -1048,6 +1132,7 @@ public final class MainActivity extends Activity {
 
     private Switch favoriteSectionSwitch(String label, String preference, Runnable refresh) {
         Switch toggle = new Switch(this);
+        styleAccentSwitch(toggle);
         toggle.setText(label);
         toggle.setTextOn("Ativado");
         toggle.setTextOff("Desativado");
@@ -1100,7 +1185,7 @@ public final class MainActivity extends Activity {
             || sort == FavoriteSort.FEWEST_SUBFOLDERS || sort == FavoriteSort.MODIFIED_OLDEST;
         List<Favorite> ordered = new ArrayList<>(favorites.values());
         CancellationSignal signal = new CancellationSignal();
-        AlertDialog progress = new AlertDialog.Builder(this)
+        AlertDialog progress = dialogBuilder()
             .setTitle(progressTitle)
             .setNegativeButton("Cancelar", null)
             .create();
@@ -1847,7 +1932,7 @@ public final class MainActivity extends Activity {
     }
 
     private void chooseSort() {
-        new AlertDialog.Builder(this)
+        dialogBuilder()
             .setTitle("Ordenar por")
             .setSingleChoiceItems(SORT_LABELS, sort, (dialog, which) -> {
                 sort = which;
@@ -1922,6 +2007,9 @@ public final class MainActivity extends Activity {
         padding(message, 20, 12, 20, 12);
         if (showProgress) {
             ProgressBar progress = new ProgressBar(this);
+            if (activeAccent.isCustom()) {
+                progress.setIndeterminateTintList(ColorStateList.valueOf(colors.accent));
+            }
             progress.setContentDescription("Carregando pasta");
             message.addView(progress, dimensions(38, 38));
         } else {
@@ -2018,7 +2106,7 @@ public final class MainActivity extends Activity {
             toast("Nenhuma ação adicional disponível.");
             return;
         }
-        new AlertDialog.Builder(this).setTitle(entry.name)
+        dialogBuilder().setTitle(entry.name)
             .setItems(names.toArray(new String[0]), (dialog, index) -> actions.get(index).run())
             .setNegativeButton("Cancelar", null)
             .show();
@@ -2139,7 +2227,7 @@ public final class MainActivity extends Activity {
         String message = entry.folder()
             ? "Excluir “" + entry.name + "” e todo o conteúdo da pasta?"
             : "Excluir “" + entry.name + "”?";
-        new AlertDialog.Builder(this).setTitle("Excluir item")
+        dialogBuilder().setTitle("Excluir item")
             .setMessage(message)
             .setNegativeButton("Cancelar", null)
             .setPositiveButton("Excluir", (dialog, which) ->
@@ -2268,7 +2356,7 @@ public final class MainActivity extends Activity {
             commands.add(() -> invertFiles(filesWithExtension(visible, extension)));
         }
 
-        new AlertDialog.Builder(this).setTitle(entry.name)
+        dialogBuilder().setTitle(entry.name)
             .setItems(options.toArray(new String[0]), (dialog, index) -> commands.get(index).run())
             .setNegativeButton("Cancelar", null)
             .show();
@@ -2373,7 +2461,7 @@ public final class MainActivity extends Activity {
         }
 
         Transfer pending = new Transfer(items, current().uri, false);
-        new AlertDialog.Builder(this).setTitle("Excluir " + items.size() + " arquivos?")
+        dialogBuilder().setTitle("Excluir " + items.size() + " arquivos?")
             .setMessage("Os arquivos selecionados serão excluídos permanentemente.")
             .setNegativeButton("Cancelar", null)
             .setPositiveButton("Excluir", (dialog, which) -> startBatch(action, pending, null))
@@ -2443,7 +2531,7 @@ public final class MainActivity extends Activity {
         if (job.failures.isEmpty()) {
             toast(summary + ".");
         } else {
-            new AlertDialog.Builder(this).setTitle(summary)
+            dialogBuilder().setTitle(summary)
                 .setMessage(TextUtils.join("\n\n", job.failures))
                 .setPositiveButton("OK", null)
                 .show();
@@ -2456,6 +2544,7 @@ public final class MainActivity extends Activity {
 
     private void askName(String title, String initial, String action, NameAction onConfirm) {
         EditText input = new EditText(this);
+        styleAccentInput(input);
         input.setSingleLine(true);
         input.setInputType(InputType.TYPE_CLASS_TEXT);
         input.setHint("Nome");
@@ -2464,7 +2553,7 @@ public final class MainActivity extends Activity {
         LinearLayout field = column();
         padding(field, 22, 4, 22, 0);
         field.addView(input, dimensions(-1, -2));
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(title).setView(field)
+        AlertDialog dialog = dialogBuilder().setTitle(title).setView(field)
             .setNegativeButton("Cancelar", null).setPositiveButton(action, null).create();
         input.requestFocus();
         if (dialog.getWindow() != null) {
@@ -2672,6 +2761,71 @@ public final class MainActivity extends Activity {
         return view;
     }
 
+    private AlertDialog.Builder dialogBuilder() {
+        return new AlertDialog.Builder(this) {
+            @Override
+            public AlertDialog create() {
+                AlertDialog dialog = super.create();
+                if (activeAccent.isCustom()) {
+                    dialog.setOnShowListener(ignored -> styleAccentDialog(dialog));
+                }
+                return dialog;
+            }
+        };
+    }
+
+    private void styleAccentDialog(AlertDialog dialog) {
+        ColorStateList text = new ColorStateList(
+            new int[][] {{-android.R.attr.state_enabled}, {}},
+            new int[] {colors.secondaryText, colors.accent});
+        for (int id : new int[] {AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL}) {
+            Button button = dialog.getButton(id);
+            if (button != null) {
+                button.setTextColor(text);
+            }
+        }
+        ListView list = dialog.getListView();
+        if (list != null && list.getChoiceMode() != ListView.CHOICE_MODE_NONE) {
+            ColorStateList choices = accentWhenChecked(colors.secondaryText, colors.accent);
+            for (int index = 0; index < list.getChildCount(); index++) {
+                styleCheckMark(list.getChildAt(index), choices);
+            }
+            list.setOnHierarchyChangeListener(new ViewGroup.OnHierarchyChangeListener() {
+                @Override public void onChildViewAdded(View parent, View child) { styleCheckMark(child, choices); }
+                @Override public void onChildViewRemoved(View parent, View child) {}
+            });
+        }
+    }
+
+    private static void styleCheckMark(View view, ColorStateList tint) {
+        if (view instanceof CheckedTextView) {
+            ((CheckedTextView) view).setCheckMarkTintList(tint);
+        }
+    }
+
+    private static ColorStateList accentWhenChecked(int unchecked, int checked) {
+        return new ColorStateList(new int[][] {{android.R.attr.state_checked}, {}}, new int[] {checked, unchecked});
+    }
+
+    private void styleAccentSwitch(Switch toggle) {
+        if (activeAccent.isCustom()) {
+            toggle.setThumbTintList(accentWhenChecked(colors.secondaryText, colors.accent));
+            toggle.setTrackTintList(accentWhenChecked(blend(colors.surface, colors.secondaryText, 0.35f),
+                blend(colors.surface, colors.accent, 0.45f)));
+        }
+    }
+
+    private void styleAccentInput(EditText input) {
+        if (activeAccent.isCustom()) {
+            input.setHighlightColor((colors.accent & 0xFFFFFF) | 0x48000000);
+            input.setBackgroundTintList(new ColorStateList(new int[][] {{android.R.attr.state_focused}, {}},
+                new int[] {colors.accent, colors.secondaryText}));
+            if (Build.VERSION.SDK_INT >= 29 && input.getTextCursorDrawable() != null) {
+                input.getTextCursorDrawable().mutate().setTint(colors.accent);
+            }
+        }
+    }
+
     private Button button(String text, boolean primary, Runnable action) {
         Button view = new Button(this);
         view.setText(text);
@@ -2686,7 +2840,12 @@ public final class MainActivity extends Activity {
         view.setStateListAnimator(null);
         view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         padding(view, 12, 0, 12, 0);
-        view.setBackground(clickable(primary ? colors.accent : colors.tint, 13, primary ? colors.onAccent : colors.accent));
+        RippleDrawable background = clickable(primary ? colors.buttonAccent : colors.tint, 13,
+            primary ? colors.onAccent : colors.accent);
+        if (primary && activeAccent.isCustom() && contrast(colors.buttonAccent, colors.tint) < 3f) {
+            ((GradientDrawable) background.getDrawable(0)).setStroke(dp(1), colors.accent);
+        }
+        view.setBackground(background);
         view.setOnClickListener(clicked -> action.run());
         return view;
     }
