@@ -26,7 +26,7 @@ Se o seletor do Android mostrar apenas **Recentes**, abra o menu de três pontos
 - Em **Ordenar**, escolha **Mais arquivos primeiro** ou **Menos arquivos primeiro** para contar os arquivos de cada pasta favorita, incluindo os das subpastas. Pastas cuja contagem estiver indisponível ficam no fim.
 - Em **Ordenar**, escolha **Mais subpastas primeiro** ou **Menos subpastas primeiro** para contar as subpastas em todos os níveis, inclusive as vazias. Pastas cuja contagem estiver indisponível ficam no fim.
 - Em **Ordenar**, escolha **Modificadas mais recentemente** ou **Modificadas há mais tempo** para usar a data da última modificação da própria pasta, informada pelo Android. Pastas sem data disponível ficam no fim.
-- Em **Ordenar**, escolha **Criadas mais recentemente** para usar a data registrada quando uma pasta é criada no PietroFiles. O registro começa nesta versão. Pastas sem data registrada ficam no fim e mantêm a ordem entre si.
+- Em **Ordenar**, escolha **Criadas mais recentemente** ou **Criadas há mais tempo** para usar a data registrada quando uma pasta é criada no PietroFiles. O PietroFiles registra essa data para pastas criadas no app desde a inclusão da ordenação por criação. Pastas sem data registrada ficam no fim e mantêm a ordem entre si.
 - Em **Favoritos**, toque em **Reorganizar** e pressione um atalho até poder arrastá-lo. Solte-o sobre a posição desejada ou use as setas para subi-lo ou descê-lo. Toque em **Concluir** para voltar à lista. A nova ordem é salva automaticamente.
 - Toque no **×** ao lado de um atalho para removê-lo. Os atalhos ficam salvos entre sessões, inclusive quando você escolhe outra pasta autorizada.
 

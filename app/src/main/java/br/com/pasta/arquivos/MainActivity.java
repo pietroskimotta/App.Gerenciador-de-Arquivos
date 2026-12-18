@@ -151,7 +151,8 @@ public final class MainActivity extends Activity {
         FEWEST_SUBFOLDERS("Menos subpastas primeiro", "Favoritos ordenados das pastas com menos subpastas às com mais."),
         MODIFIED_RECENT("Modificadas mais recentemente", "Favoritos ordenados pela data da última modificação."),
         MODIFIED_OLDEST("Modificadas há mais tempo", "Favoritos ordenados da modificação mais antiga à mais recente."),
-        CREATED_RECENT("Criadas mais recentemente", "Favoritos ordenados pela data de criação registrada.");
+        CREATED_RECENT("Criadas mais recentemente", "Favoritos ordenados pela data de criação registrada."),
+        CREATED_OLDEST("Criadas há mais tempo", "Favoritos ordenados da criação mais antiga à mais recente.");
 
         final String label;
         final String confirmation;
@@ -782,7 +783,8 @@ public final class MainActivity extends Activity {
             } else {
                 sortFavorites(sort);
                 refresh.run();
-                if (sort == FavoriteSort.CREATED_RECENT && favorites.values().stream()
+                if ((sort == FavoriteSort.CREATED_RECENT || sort == FavoriteSort.CREATED_OLDEST)
+                        && favorites.values().stream()
                         .noneMatch(favorite -> folderCreationTime(favorite.folder().uri) > 0L)) {
                     toast("Nenhum favorito tem data de criação registrada.");
                 } else {
@@ -896,9 +898,11 @@ public final class MainActivity extends Activity {
 
     private void sortFavorites(FavoriteSort sort) {
         List<Favorite> ordered = new ArrayList<>(favorites.values());
-        if (sort == FavoriteSort.CREATED_RECENT) {
-            ordered.sort(Comparator.comparingLong((Favorite favorite) ->
-                folderCreationTime(favorite.folder().uri)).reversed());
+        if (sort == FavoriteSort.CREATED_RECENT || sort == FavoriteSort.CREATED_OLDEST) {
+            Comparator<Favorite> byCreation = Comparator.comparingLong(favorite ->
+                folderCreationTime(favorite.folder().uri));
+            ordered.sort(Comparator.comparing((Favorite favorite) -> folderCreationTime(favorite.folder().uri) == 0L)
+                .thenComparing(sort == FavoriteSort.CREATED_RECENT ? byCreation.reversed() : byCreation));
         } else if (sort == FavoriteSort.MOST_ACCESSED || sort == FavoriteSort.LEAST_ACCESSED) {
             Comparator<Favorite> byFrequency = Comparator.comparingLong(favorite -> favorite.accessCount);
             ordered.sort(sort == FavoriteSort.MOST_ACCESSED ? byFrequency.reversed() : byFrequency);
