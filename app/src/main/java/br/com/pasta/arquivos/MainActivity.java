@@ -85,6 +85,8 @@ public final class MainActivity extends Activity {
     private static final int PICK_FOLDER = 41;
     private static final String THEME_PREFERENCE = "appearanceTheme";
     private static final String RECENT_ACCENTS = "recentAccentColors";
+    private static final String RECENT_ACCENT_UNDO = "recentAccentUndo";
+    private static final String RECENT_ACCENT_REDO = "recentAccentRedo";
     private static final int RECENT_ACCENT_LIMIT = 8;
     private static final String LIGHT_ACCENT_PREFERENCE = "lightAccentPalette";
     private static final String DARK_ACCENT_PREFERENCE = "darkAccentPalette";
@@ -379,6 +381,8 @@ public final class MainActivity extends Activity {
     @Override
     public void onCreate(Bundle state) {
         preferences = getSharedPreferences("pasta", MODE_PRIVATE);
+        loadRecentAccentRemovals(undoRemovals, RECENT_ACCENT_UNDO, true);
+        loadRecentAccentRemovals(redoRemovals, RECENT_ACCENT_REDO, false);
         themeMode = ThemeMode.fromPreference(preferences.getString(THEME_PREFERENCE, ThemeMode.SYSTEM.name()));
         darkTheme = themeMode.isDark(getResources().getConfiguration());
         setTheme(darkTheme ? R.style.AppThemeDark : R.style.AppThemeLight);
@@ -700,9 +704,9 @@ public final class MainActivity extends Activity {
                 historyActions.setVisibility(canUndo || canRedo ? View.VISIBLE : View.GONE);
             };
             Consumer<RecentAccentRemoval> applyRemoval = removal -> {
-                preferences.edit().putString(RECENT_ACCENTS, removal.after()).apply();
-                swatches.removeViewAt(removal.position());
                 undoRemovals.addLast(removal);
+                saveRecentAccentHistory(preferences.edit(), removal.after());
+                swatches.removeViewAt(removal.position());
                 historyStatus.setVisibility(View.VISIBLE);
                 historyStatus.setText("Cor " + AccentChoice.formatHex(removal.color()) + " removida.");
                 updateHistoryVisibility.run();
@@ -719,10 +723,10 @@ public final class MainActivity extends Activity {
             undo.setOnClickListener(view -> {
                 RecentAccentRemoval removal = undoRemovals.pollLast();
                 if (removal != null) {
-                    preferences.edit().putString(RECENT_ACCENTS, removal.before()).apply();
+                    redoRemovals.addLast(removal);
+                    saveRecentAccentHistory(preferences.edit(), removal.before());
                     int color = removal.color();
                     swatches.addView(recentAccentSwatch(picker, color, () -> removeColor.accept(color)), removal.position());
-                    redoRemovals.addLast(removal);
                     historyStatus.setVisibility(View.VISIBLE);
                     historyStatus.setText("Cor " + AccentChoice.formatHex(color) + " restaurada.");
                     updateHistoryVisibility.run();
@@ -739,10 +743,10 @@ public final class MainActivity extends Activity {
                 .setMessage("Todas as cores recentes dos temas claro e escuro serão removidas.")
                 .setNegativeButton("Cancelar", null)
                 .setPositiveButton("Limpar", (dialog, which) -> {
-                    preferences.edit().putString(RECENT_ACCENTS, "").apply();
-                    swatches.removeAllViews();
                     undoRemovals.clear();
                     redoRemovals.clear();
+                    saveRecentAccentHistory(preferences.edit(), "");
+                    swatches.removeAllViews();
                     updateHistoryVisibility.run();
                 })
                 .show());
@@ -779,27 +783,80 @@ public final class MainActivity extends Activity {
     }
 
     private Set<Integer> recentAccents(boolean dark) {
-        LinkedHashSet<Integer> recent = new LinkedHashSet<>();
         String history = preferences.getString(RECENT_ACCENTS, null);
-        if (history == null) {
-            // Only older versions lack this key. An explicitly empty history must stay empty.
-            for (boolean mode : new boolean[] {dark, !dark}) {
-                if (preferences.contains(accentPreferenceKey(mode))) {
-                    recent.add(preferredAccent(mode).color(this, mode));
-                }
+        if (history != null) {
+            return parseRecentAccents(history);
+        }
+        // Only older versions lack this key. An explicitly empty history must stay empty.
+        LinkedHashSet<Integer> recent = new LinkedHashSet<>();
+        for (boolean mode : new boolean[] {dark, !dark}) {
+            if (preferences.contains(accentPreferenceKey(mode))) {
+                recent.add(preferredAccent(mode).color(this, mode));
             }
-        } else {
-            for (String value : history.split(",")) {
-                Integer color = AccentChoice.parseHex(value);
-                if (color != null) {
-                    recent.add(color);
-                    if (recent.size() == RECENT_ACCENT_LIMIT) {
-                        break;
-                    }
+        }
+        return recent;
+    }
+
+    private static LinkedHashSet<Integer> parseRecentAccents(String history) {
+        LinkedHashSet<Integer> recent = new LinkedHashSet<>();
+        for (String value : history.split(",")) {
+            Integer color = AccentChoice.parseHex(value);
+            if (color != null) {
+                recent.add(color);
+                if (recent.size() == RECENT_ACCENT_LIMIT) {
+                    break;
                 }
             }
         }
         return recent;
+    }
+
+    private void saveRecentAccentHistory(SharedPreferences.Editor editor, String history) {
+        JSONArray undo = new JSONArray();
+        JSONArray redo = new JSONArray();
+        undoRemovals.forEach(removal -> undo.put(removal.before()));
+        redoRemovals.forEach(removal -> redo.put(removal.after()));
+        editor.putString(RECENT_ACCENTS, history)
+            .putString(RECENT_ACCENT_UNDO, undo.toString())
+            .putString(RECENT_ACCENT_REDO, redo.toString())
+            .apply();
+    }
+
+    private void loadRecentAccentRemovals(ArrayDeque<RecentAccentRemoval> removals, String key, boolean undo) {
+        String current = preferences.getString(RECENT_ACCENTS, null);
+        if (current == null) {
+            return;
+        }
+        ArrayDeque<RecentAccentRemoval> restored = new ArrayDeque<>();
+        try {
+            JSONArray snapshots = new JSONArray(preferences.getString(key, "[]"));
+            if (snapshots.length() > RECENT_ACCENT_LIMIT) {
+                return;
+            }
+            // The last saved step is next. Each older step starts at the resulting list.
+            for (int i = snapshots.length() - 1; i >= 0; i--) {
+                String snapshot = snapshots.getString(i);
+                String before = undo ? snapshot : current;
+                String after = undo ? current : snapshot;
+                LinkedHashSet<Integer> colors = parseRecentAccents(before);
+                Set<Integer> removed = new LinkedHashSet<>(colors);
+                removed.removeAll(parseRecentAccents(after));
+                if (removed.size() != 1 || !serializeRecentAccents(colors).equals(before)) {
+                    return;
+                }
+                int color = removed.iterator().next();
+                int position = new ArrayList<>(colors).indexOf(color);
+                colors.remove(color);
+                if (!serializeRecentAccents(colors).equals(after)) {
+                    return;
+                }
+                restored.addFirst(new RecentAccentRemoval(color, position, before, after));
+                current = snapshot;
+            }
+        } catch (JSONException | ClassCastException ignored) {
+            return;
+        }
+        removals.addAll(restored);
     }
 
     private void copyVisualAccent(int color) {
@@ -899,7 +956,7 @@ public final class MainActivity extends Activity {
             undoRemovals.clear();
             redoRemovals.clear();
         }
-        preferences.edit().putString(key, value).putString(RECENT_ACCENTS, history).apply();
+        saveRecentAccentHistory(preferences.edit().putString(key, value), history);
         if (dark == darkTheme) {
             recreate();
         } else {
