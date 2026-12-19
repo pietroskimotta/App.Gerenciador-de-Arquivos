@@ -34,4 +34,6 @@
         <item quantity="one">A lista perderá %1$d cor.</item>
         <item quantity="other">A lista perderá %1$d cores.</item>
     </plurals>
+    <string name="recent_accent_percent_change">Variação de %1$s no total</string>
+    <string name="recent_accent_percent_no_base">O total atual é zero, por isso a variação percentual não pode ser calculada.</string>
 </resources>
