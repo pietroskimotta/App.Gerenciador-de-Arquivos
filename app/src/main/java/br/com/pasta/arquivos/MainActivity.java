@@ -662,8 +662,28 @@ public final class MainActivity extends Activity {
             empty.setVisibility(View.GONE);
             HorizontalScrollView scroll = new HorizontalScrollView(this);
             LinearLayout swatches = row();
+            scroll.addView(swatches);
+            add(section, scroll, -1, -2, 8);
+            Button clear = button("Limpar histórico", false, () -> {});
+            header.addView(clear, dimensions(-2, 48));
+            Runnable showEmptyHistory = () -> {
+                header.removeView(clear);
+                section.removeView(scroll);
+                empty.setVisibility(View.VISIBLE);
+            };
+            clear.setOnClickListener(view -> dialogBuilder()
+                .setTitle("Limpar histórico de cores?")
+                .setMessage("Todas as cores recentes dos temas claro e escuro serão removidas.")
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Limpar", (dialog, which) -> {
+                    preferences.edit().putString(RECENT_ACCENTS, "").apply();
+                    showEmptyHistory.run();
+                })
+                .show());
+
             for (int color : recent) {
                 String hex = AccentChoice.formatHex(color);
+                LinearLayout entry = row();
                 Button swatch = button(hex, false, () -> picker.setSelectedColor(color));
                 int foreground = textOnColor(color);
                 swatch.setTextColor(foreground);
@@ -672,26 +692,25 @@ public final class MainActivity extends Activity {
                 ((GradientDrawable) background.getDrawable(0)).setStroke(dp(1),
                     (foreground & 0xFFFFFF) | 0x44000000);
                 swatch.setBackground(background);
-                LinearLayout.LayoutParams size = dimensions(88, 48);
+                entry.addView(swatch, dimensions(88, 48));
+                Glyph remove = iconButton("close", "Remover cor " + hex + " do histórico", () -> dialogBuilder()
+                    .setTitle("Remover " + hex + " do histórico?")
+                    .setNegativeButton("Cancelar", null)
+                    .setPositiveButton("Remover", (dialog, which) -> {
+                        Set<Integer> remaining = recentAccents(dark);
+                        remaining.remove(color);
+                        preferences.edit().putString(RECENT_ACCENTS, serializeRecentAccents(remaining)).apply();
+                        swatches.removeView(entry);
+                        if (swatches.getChildCount() == 0) {
+                            showEmptyHistory.run();
+                        }
+                    })
+                    .show());
+                entry.addView(remove, dimensions(48, 48));
+                LinearLayout.LayoutParams size = dimensions(-2, 48);
                 size.setMarginEnd(dp(8));
-                swatches.addView(swatch, size);
+                swatches.addView(entry, size);
             }
-            scroll.addView(swatches);
-            add(section, scroll, -1, -2, 8);
-            Button clear = button("Limpar histórico", false, () -> {});
-            clear.setOnClickListener(view -> dialogBuilder()
-                .setTitle("Limpar histórico de cores?")
-                .setMessage("Todas as cores recentes dos temas claro e escuro serão removidas.")
-                .setNegativeButton("Cancelar", null)
-                .setPositiveButton("Limpar", (dialog, which) -> {
-                    // An absent key would bring back the colors saved by older app versions.
-                    preferences.edit().putString(RECENT_ACCENTS, "").apply();
-                    header.removeView(clear);
-                    section.removeView(scroll);
-                    empty.setVisibility(View.VISIBLE);
-                })
-                .show());
-            header.addView(clear, dimensions(-2, 48));
         }
         panel.addView(section, dimensions(-1, -2));
     }
@@ -700,7 +719,7 @@ public final class MainActivity extends Activity {
         LinkedHashSet<Integer> recent = new LinkedHashSet<>();
         String history = preferences.getString(RECENT_ACCENTS, null);
         if (history == null) {
-            // Older versions only stored the current choice for each theme.
+            // Only older versions lack this key. An explicitly empty history must stay empty.
             for (boolean mode : new boolean[] {dark, !dark}) {
                 if (preferences.contains(accentPreferenceKey(mode))) {
                     recent.add(preferredAccent(mode).color(this, mode));
@@ -812,14 +831,17 @@ public final class MainActivity extends Activity {
         LinkedHashSet<Integer> recent = new LinkedHashSet<>();
         recent.add(AccentChoice.fromPreference(value).color(this, dark));
         recent.addAll(recentAccents(dark));
-        String history = recent.stream().limit(RECENT_ACCENT_LIMIT).map(AccentChoice::formatHex)
-            .collect(Collectors.joining(","));
-        preferences.edit().putString(key, value).putString(RECENT_ACCENTS, history).apply();
+        preferences.edit().putString(key, value).putString(RECENT_ACCENTS, serializeRecentAccents(recent)).apply();
         if (dark == darkTheme) {
             recreate();
         } else {
             toast(dark ? "Cor salva para o tema escuro." : "Cor salva para o tema claro.");
         }
+    }
+
+    private static String serializeRecentAccents(Set<Integer> recent) {
+        return recent.stream().limit(RECENT_ACCENT_LIMIT).map(AccentChoice::formatHex)
+            .collect(Collectors.joining(","));
     }
 
     private static int textOnColor(int color) {
