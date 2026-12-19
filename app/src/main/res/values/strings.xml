@@ -22,4 +22,5 @@
     <string name="recent_accent_result_empty">A lista ficará vazia.</string>
     <string name="recent_accent_result_restored">%1$s · Será restaurada</string>
     <string name="recent_accent_result_removed">Cores que serão removidas</string>
+    <string name="recent_accent_result_counts">Cores a restaurar (%1$d)\nCores a remover (%2$d)</string>
 </resources>

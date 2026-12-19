@@ -858,15 +858,20 @@ public final class MainActivity extends Activity {
         padding(content, 24, 8, 24, 12);
         add(content, label(String.join("\n", selectedSteps), 14, colors.text, false), -1, -2, 4);
         addRecentAccentPreviewHeading(content, R.string.recent_accent_result_title);
+        Set<Integer> restored = new LinkedHashSet<>(result);
+        restored.removeAll(current);
+        Set<Integer> removed = new LinkedHashSet<>(current);
+        removed.removeAll(result);
+        String totals = getString(R.string.recent_accent_result_counts, restored.size(), removed.size());
+        add(content, label(totals, 14, colors.secondaryText, false), -1, -2, 8);
+
         if (result.isEmpty()) {
             add(content, label(getString(R.string.recent_accent_result_empty), 14, colors.secondaryText, false), -1, -2, 8);
         }
         for (int color : result) {
-            addRecentAccentPreviewColor(content, color, !current.contains(color));
+            addRecentAccentPreviewColor(content, color, restored.contains(color));
         }
 
-        Set<Integer> removed = new LinkedHashSet<>(current);
-        removed.removeAll(result);
         if (!removed.isEmpty()) {
             addRecentAccentPreviewHeading(content, R.string.recent_accent_result_removed);
             for (int color : removed) {
