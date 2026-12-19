@@ -843,43 +843,64 @@ public final class MainActivity extends Activity {
         }
         int title = undoing ? R.string.recent_accent_confirm_undo : R.string.recent_accent_confirm_redo;
         int confirm = undoing ? R.string.recent_accent_do_undo : R.string.recent_accent_do_redo;
+        Set<Integer> current = parseRecentAccents(removals.getLast().resultingHistory(!undoing));
+        Set<Integer> result = parseRecentAccents(last.resultingHistory(undoing));
         dialogBuilder()
             .setTitle(getString(title, count))
-            .setView(recentAccentConfirmationView(selectedSteps, last.resultingHistory(undoing)))
+            .setView(recentAccentConfirmationView(selectedSteps, current, result))
             .setNegativeButton(R.string.recent_accent_actions_cancel, null)
             .setPositiveButton(confirm, (dialog, which) -> applySelection.run())
             .show();
     }
 
-    private View recentAccentConfirmationView(List<String> selectedSteps, String history) {
+    private View recentAccentConfirmationView(List<String> selectedSteps, Set<Integer> current, Set<Integer> result) {
         LinearLayout content = column();
         padding(content, 24, 8, 24, 12);
         add(content, label(String.join("\n", selectedSteps), 14, colors.text, false), -1, -2, 4);
-        TextView heading = label(getString(R.string.recent_accent_result_title), 15, colors.text, true);
+        addRecentAccentPreviewHeading(content, R.string.recent_accent_result_title);
+        if (result.isEmpty()) {
+            add(content, label(getString(R.string.recent_accent_result_empty), 14, colors.secondaryText, false), -1, -2, 8);
+        }
+        for (int color : result) {
+            addRecentAccentPreviewColor(content, color, !current.contains(color));
+        }
+
+        Set<Integer> removed = new LinkedHashSet<>(current);
+        removed.removeAll(result);
+        if (!removed.isEmpty()) {
+            addRecentAccentPreviewHeading(content, R.string.recent_accent_result_removed);
+            for (int color : removed) {
+                addRecentAccentPreviewColor(content, color, false);
+            }
+        }
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(content, dimensions(-1, -2));
+        return scroll;
+    }
+
+    private void addRecentAccentPreviewHeading(LinearLayout content, int title) {
+        TextView heading = label(getString(title), 15, colors.text, true);
         if (Build.VERSION.SDK_INT >= 28) {
             heading.setAccessibilityHeading(true);
         }
         add(content, heading, -1, -2, 16);
+    }
 
-        Set<Integer> recent = parseRecentAccents(history);
-        if (recent.isEmpty()) {
-            add(content, label(getString(R.string.recent_accent_result_empty), 14, colors.secondaryText, false), -1, -2, 8);
-        }
-        for (int color : recent) {
-            LinearLayout entry = row();
-            View swatch = new View(this);
-            GradientDrawable background = shape(color, 5);
-            background.setStroke(dp(1), colors.secondaryText);
-            swatch.setBackground(background);
-            entry.addView(swatch, dimensions(20, 20));
-            TextView hex = label(AccentChoice.formatHex(color), 14, colors.text, false);
-            padding(hex, 8, 3, 0, 3);
-            entry.addView(hex, dimensions(-2, -2));
-            add(content, entry, -1, -2, 4);
-        }
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(content, dimensions(-1, -2));
-        return scroll;
+    private void addRecentAccentPreviewColor(LinearLayout content, int color, boolean restored) {
+        LinearLayout entry = row();
+        View swatch = new View(this);
+        GradientDrawable background = shape(color, 5);
+        background.setStroke(dp(1), colors.secondaryText);
+        swatch.setBackground(background);
+        entry.addView(swatch, dimensions(20, 20));
+
+        String hex = AccentChoice.formatHex(color);
+        String description = restored ? getString(R.string.recent_accent_result_restored, hex) : hex;
+        TextView text = label(description, 14, restored ? colors.accent : colors.text, restored);
+        padding(text, 8, 3, 0, 3);
+        entry.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
+        add(content, entry, -1, -2, 4);
     }
 
     private void addRecentAccentActionList(LinearLayout actions, int title, ArrayDeque<RecentAccentRemoval> removals,

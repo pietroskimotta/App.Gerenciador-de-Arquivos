@@ -20,4 +20,6 @@
     <string name="recent_accent_confirmation_step">%1$d. %2$s</string>
     <string name="recent_accent_result_title">Cores recentes após a ação</string>
     <string name="recent_accent_result_empty">A lista ficará vazia.</string>
+    <string name="recent_accent_result_restored">%1$s · Será restaurada</string>
+    <string name="recent_accent_result_removed">Cores que serão removidas</string>
 </resources>
