@@ -868,6 +868,14 @@ public final class MainActivity extends Activity {
         resultSize.setMarginStart(dp(8));
         comparison.addView(resultCount, resultSize);
         add(content, comparison, -1, -2, 16);
+        int difference = result.size() - current.size();
+        String change = getString(R.string.recent_accent_count_unchanged);
+        if (difference != 0) {
+            int quantity = Math.abs(difference);
+            int message = difference > 0 ? R.plurals.recent_accent_count_gain : R.plurals.recent_accent_count_loss;
+            change = getResources().getQuantityString(message, quantity, quantity);
+        }
+        add(content, label(change, 14, colors.text, true), -1, -2, 8);
         addRecentAccentPreviewHeading(content, getString(R.string.recent_accent_result_title));
         Set<Integer> restored = new LinkedHashSet<>(result);
         restored.removeAll(current);

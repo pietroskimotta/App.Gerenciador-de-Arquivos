@@ -25,4 +25,13 @@
     <string name="recent_accent_result_counts">Cores a restaurar (%1$d)\nCores a remover (%2$d)</string>
     <string name="recent_accent_current_count">Cores agora (%1$d)</string>
     <string name="recent_accent_final_count">Cores após confirmar (%1$d)</string>
+    <string name="recent_accent_count_unchanged">O total de cores permanecerá igual.</string>
+    <plurals name="recent_accent_count_gain">
+        <item quantity="one">A lista ganhará %1$d cor.</item>
+        <item quantity="other">A lista ganhará %1$d cores.</item>
+    </plurals>
+    <plurals name="recent_accent_count_loss">
+        <item quantity="one">A lista perderá %1$d cor.</item>
+        <item quantity="other">A lista perderá %1$d cores.</item>
+    </plurals>
 </resources>
