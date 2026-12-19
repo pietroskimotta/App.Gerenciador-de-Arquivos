@@ -62,6 +62,7 @@ import java.io.IOException;
 import java.text.Collator;
 import java.text.Normalizer;
 import java.text.NumberFormat;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -649,6 +650,8 @@ public final class MainActivity extends Activity {
             .show();
     }
 
+    private record RecentAccentRemoval(String hex, View entry, int position, String before, String after) {}
+
     private void addRecentAccentSection(LinearLayout panel, AccentColorPicker picker, boolean dark) {
         LinearLayout section = column();
         padding(section, 24, 8, 24, 12);
@@ -659,18 +662,26 @@ public final class MainActivity extends Activity {
         add(section, empty, -1, -2, 4);
         Set<Integer> recent = recentAccents(dark);
         if (!recent.isEmpty()) {
-            LinearLayout historyActionRow = row();
+            ArrayDeque<RecentAccentRemoval> undoRemovals = new ArrayDeque<>();
+            ArrayDeque<RecentAccentRemoval> redoRemovals = new ArrayDeque<>();
+            LinearLayout historyActions = column();
             TextView historyStatus = label("", 13, colors.secondaryText, false);
             historyStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-            historyActionRow.addView(historyStatus, new LinearLayout.LayoutParams(0, -2, 1));
-            Button historyAction = button("Desfazer", false, () -> {});
-            historyActionRow.addView(historyAction, dimensions(-2, 48));
-            historyActionRow.setVisibility(View.GONE);
+            historyActions.addView(historyStatus, dimensions(-1, -2));
+
+            LinearLayout actionButtons = row();
+            Button undo = button("Desfazer", false, () -> {});
+            Button redo = button("Refazer", false, () -> {});
+            actionButtons.addView(undo, new LinearLayout.LayoutParams(0, dp(48), 1));
+            LinearLayout.LayoutParams redoSize = new LinearLayout.LayoutParams(0, dp(48), 1);
+            redoSize.setMarginStart(dp(8));
+            actionButtons.addView(redo, redoSize);
+            add(historyActions, actionButtons, -1, -2, 8);
 
             HorizontalScrollView scroll = new HorizontalScrollView(this);
             LinearLayout swatches = row();
             scroll.addView(swatches);
-            add(section, historyActionRow, -1, -2, 8);
+            add(section, historyActions, -1, -2, 8);
             add(section, scroll, -1, -2, 8);
             Button clear = button("Limpar histórico", false, () -> {});
             header.addView(clear, dimensions(-2, 48));
@@ -679,7 +690,37 @@ public final class MainActivity extends Activity {
                 clear.setVisibility(hasColors ? View.VISIBLE : View.GONE);
                 scroll.setVisibility(hasColors ? View.VISIBLE : View.GONE);
                 empty.setVisibility(hasColors ? View.GONE : View.VISIBLE);
+                boolean canUndo = !undoRemovals.isEmpty();
+                boolean canRedo = !redoRemovals.isEmpty();
+                undo.setEnabled(canUndo);
+                undo.setAlpha(canUndo ? 1f : 0.48f);
+                redo.setEnabled(canRedo);
+                redo.setAlpha(canRedo ? 1f : 0.48f);
+                historyActions.setVisibility(canUndo || canRedo ? View.VISIBLE : View.GONE);
             };
+            Consumer<RecentAccentRemoval> applyRemoval = removal -> {
+                preferences.edit().putString(RECENT_ACCENTS, removal.after()).apply();
+                swatches.removeView(removal.entry());
+                undoRemovals.addLast(removal);
+                historyStatus.setText("Cor " + removal.hex() + " removida.");
+                updateHistoryVisibility.run();
+            };
+            undo.setOnClickListener(view -> {
+                RecentAccentRemoval removal = undoRemovals.pollLast();
+                if (removal != null) {
+                    preferences.edit().putString(RECENT_ACCENTS, removal.before()).apply();
+                    swatches.addView(removal.entry(), removal.position());
+                    redoRemovals.addLast(removal);
+                    historyStatus.setText("Cor " + removal.hex() + " restaurada.");
+                    updateHistoryVisibility.run();
+                }
+            });
+            redo.setOnClickListener(view -> {
+                RecentAccentRemoval removal = redoRemovals.pollLast();
+                if (removal != null) {
+                    applyRemoval.accept(removal);
+                }
+            });
             clear.setOnClickListener(view -> dialogBuilder()
                 .setTitle("Limpar histórico de cores?")
                 .setMessage("Todas as cores recentes dos temas claro e escuro serão removidas.")
@@ -687,8 +728,8 @@ public final class MainActivity extends Activity {
                 .setPositiveButton("Limpar", (dialog, which) -> {
                     preferences.edit().putString(RECENT_ACCENTS, "").apply();
                     swatches.removeAllViews();
-                    historyActionRow.setVisibility(View.GONE);
-                    historyAction.setOnClickListener(null);
+                    undoRemovals.clear();
+                    redoRemovals.clear();
                     updateHistoryVisibility.run();
                 })
                 .show());
@@ -713,25 +754,9 @@ public final class MainActivity extends Activity {
                         Set<Integer> previous = recentAccents(dark);
                         Set<Integer> remaining = new LinkedHashSet<>(previous);
                         remaining.remove(color);
-                        String beforeRemoval = serializeRecentAccents(previous);
-                        String afterRemoval = serializeRecentAccents(remaining);
-                        Runnable toggleRemoval = () -> {
-                            if (entry.getParent() == swatches) {
-                                preferences.edit().putString(RECENT_ACCENTS, afterRemoval).apply();
-                                swatches.removeView(entry);
-                                historyStatus.setText("Cor " + hex + " removida.");
-                                historyAction.setText("Desfazer");
-                            } else {
-                                preferences.edit().putString(RECENT_ACCENTS, beforeRemoval).apply();
-                                swatches.addView(entry, position);
-                                historyStatus.setText("Cor " + hex + " restaurada.");
-                                historyAction.setText("Refazer");
-                            }
-                            updateHistoryVisibility.run();
-                        };
-                        historyAction.setOnClickListener(clicked -> toggleRemoval.run());
-                        toggleRemoval.run();
-                        historyActionRow.setVisibility(View.VISIBLE);
+                        redoRemovals.clear();
+                        applyRemoval.accept(new RecentAccentRemoval(hex, entry, position,
+                            serializeRecentAccents(previous), serializeRecentAccents(remaining)));
                     })
                     .show());
                 entry.addView(remove, dimensions(48, 48));
