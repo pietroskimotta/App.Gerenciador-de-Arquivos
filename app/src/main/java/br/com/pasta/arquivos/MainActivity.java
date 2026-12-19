@@ -659,17 +659,26 @@ public final class MainActivity extends Activity {
         add(section, empty, -1, -2, 4);
         Set<Integer> recent = recentAccents(dark);
         if (!recent.isEmpty()) {
-            empty.setVisibility(View.GONE);
+            LinearLayout undoRow = row();
+            TextView removalStatus = label("", 13, colors.secondaryText, false);
+            removalStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            undoRow.addView(removalStatus, new LinearLayout.LayoutParams(0, -2, 1));
+            Button undo = button("Desfazer", false, () -> {});
+            undoRow.addView(undo, dimensions(-2, 48));
+            undoRow.setVisibility(View.GONE);
+
             HorizontalScrollView scroll = new HorizontalScrollView(this);
             LinearLayout swatches = row();
             scroll.addView(swatches);
+            add(section, undoRow, -1, -2, 8);
             add(section, scroll, -1, -2, 8);
             Button clear = button("Limpar histórico", false, () -> {});
             header.addView(clear, dimensions(-2, 48));
-            Runnable showEmptyHistory = () -> {
-                header.removeView(clear);
-                section.removeView(scroll);
-                empty.setVisibility(View.VISIBLE);
+            Runnable updateHistoryVisibility = () -> {
+                boolean hasColors = swatches.getChildCount() > 0;
+                clear.setVisibility(hasColors ? View.VISIBLE : View.GONE);
+                scroll.setVisibility(hasColors ? View.VISIBLE : View.GONE);
+                empty.setVisibility(hasColors ? View.GONE : View.VISIBLE);
             };
             clear.setOnClickListener(view -> dialogBuilder()
                 .setTitle("Limpar histórico de cores?")
@@ -677,7 +686,9 @@ public final class MainActivity extends Activity {
                 .setNegativeButton("Cancelar", null)
                 .setPositiveButton("Limpar", (dialog, which) -> {
                     preferences.edit().putString(RECENT_ACCENTS, "").apply();
-                    showEmptyHistory.run();
+                    swatches.removeAllViews();
+                    undoRow.setVisibility(View.GONE);
+                    updateHistoryVisibility.run();
                 })
                 .show());
 
@@ -697,13 +708,21 @@ public final class MainActivity extends Activity {
                     .setTitle("Remover " + hex + " do histórico?")
                     .setNegativeButton("Cancelar", null)
                     .setPositiveButton("Remover", (dialog, which) -> {
-                        Set<Integer> remaining = recentAccents(dark);
+                        int position = swatches.indexOfChild(entry);
+                        Set<Integer> previous = recentAccents(dark);
+                        Set<Integer> remaining = new LinkedHashSet<>(previous);
                         remaining.remove(color);
                         preferences.edit().putString(RECENT_ACCENTS, serializeRecentAccents(remaining)).apply();
                         swatches.removeView(entry);
-                        if (swatches.getChildCount() == 0) {
-                            showEmptyHistory.run();
-                        }
+                        updateHistoryVisibility.run();
+                        removalStatus.setText("Cor " + hex + " removida.");
+                        undo.setOnClickListener(clicked -> {
+                            preferences.edit().putString(RECENT_ACCENTS, serializeRecentAccents(previous)).apply();
+                            swatches.addView(entry, position);
+                            undoRow.setVisibility(View.GONE);
+                            updateHistoryVisibility.run();
+                        });
+                        undoRow.setVisibility(View.VISIBLE);
                     })
                     .show());
                 entry.addView(remove, dimensions(48, 48));
@@ -711,6 +730,7 @@ public final class MainActivity extends Activity {
                 size.setMarginEnd(dp(8));
                 swatches.addView(entry, size);
             }
+            updateHistoryVisibility.run();
         }
         panel.addView(section, dimensions(-1, -2));
     }
