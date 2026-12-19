@@ -9,4 +9,7 @@
     <string name="recent_accent_actions_title">Ações de cores recentes</string>
     <string name="recent_accent_no_actions">Nenhuma ação disponível.</string>
     <string name="recent_accent_actions_close">Fechar</string>
+    <string name="recent_accent_actions_hint">Toque em uma ação para executar todos os passos até ela.</string>
+    <string name="recent_accent_undo_batch">%1$d ações desfeitas.</string>
+    <string name="recent_accent_redo_batch">%1$d ações refeitas.</string>
 </resources>
