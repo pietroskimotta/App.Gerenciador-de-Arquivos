@@ -679,8 +679,8 @@ public final class MainActivity extends Activity {
             historyActions.addView(historyStatus, dimensions(-1, -2));
 
             LinearLayout actionButtons = row();
-            Button undo = button("Desfazer", false, () -> {});
-            Button redo = button("Refazer", false, () -> {});
+            Button undo = button(getString(R.string.recent_accent_undo, 0), false, () -> {});
+            Button redo = button(getString(R.string.recent_accent_redo, 0), false, () -> {});
             actionButtons.addView(undo, new LinearLayout.LayoutParams(0, dp(48), 1));
             LinearLayout.LayoutParams redoSize = new LinearLayout.LayoutParams(0, dp(48), 1);
             redoSize.setMarginStart(dp(8));
@@ -699,8 +699,12 @@ public final class MainActivity extends Activity {
                 clear.setVisibility(hasColors ? View.VISIBLE : View.GONE);
                 scroll.setVisibility(hasColors ? View.VISIBLE : View.GONE);
                 empty.setVisibility(hasColors ? View.GONE : View.VISIBLE);
-                boolean canUndo = !undoRemovals.isEmpty();
-                boolean canRedo = !redoRemovals.isEmpty();
+                int undoCount = undoRemovals.size();
+                int redoCount = redoRemovals.size();
+                boolean canUndo = undoCount > 0;
+                boolean canRedo = redoCount > 0;
+                undo.setText(getString(R.string.recent_accent_undo, undoCount));
+                redo.setText(getString(R.string.recent_accent_redo, redoCount));
                 undo.setEnabled(canUndo);
                 undo.setAlpha(canUndo ? 1f : 0.48f);
                 redo.setEnabled(canRedo);
