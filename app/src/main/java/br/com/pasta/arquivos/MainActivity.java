@@ -814,13 +814,16 @@ public final class MainActivity extends Activity {
             .setPositiveButton(R.string.recent_accent_actions_close, null)
             .create();
         addRecentAccentActionList(actions, R.string.recent_accent_undo, undoRemovals, count ->
-            confirmRecentAccentBatch(dialog, count, R.string.recent_accent_confirm_undo, R.string.recent_accent_do_undo, undoThrough));
+            confirmRecentAccentBatch(dialog, undoRemovals, count, R.string.recent_accent_confirm_undo,
+                R.string.recent_accent_do_undo, undoThrough));
         addRecentAccentActionList(actions, R.string.recent_accent_redo, redoRemovals, count ->
-            confirmRecentAccentBatch(dialog, count, R.string.recent_accent_confirm_redo, R.string.recent_accent_do_redo, redoThrough));
+            confirmRecentAccentBatch(dialog, redoRemovals, count, R.string.recent_accent_confirm_redo,
+                R.string.recent_accent_do_redo, redoThrough));
         dialog.show();
     }
 
-    private void confirmRecentAccentBatch(AlertDialog actions, int count, int title, int confirm, IntConsumer applyThrough) {
+    private void confirmRecentAccentBatch(AlertDialog actions, ArrayDeque<RecentAccentRemoval> removals,
+                                          int count, int title, int confirm, IntConsumer applyThrough) {
         Runnable applySelection = () -> {
             actions.dismiss();
             applyThrough.accept(count);
@@ -829,8 +832,15 @@ public final class MainActivity extends Activity {
             applySelection.run();
             return;
         }
+        List<String> selectedSteps = new ArrayList<>(count);
+        Iterator<RecentAccentRemoval> steps = removals.descendingIterator();
+        for (int index = 1; index <= count; index++) {
+            selectedSteps.add(getString(R.string.recent_accent_confirmation_step, index,
+                recentAccentActionDescription(steps.next())));
+        }
         dialogBuilder()
             .setTitle(getString(title, count))
+            .setMessage(String.join("\n", selectedSteps))
             .setNegativeButton(R.string.recent_accent_actions_cancel, null)
             .setPositiveButton(confirm, (dialog, which) -> applySelection.run())
             .show();

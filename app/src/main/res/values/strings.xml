@@ -17,4 +17,5 @@
     <string name="recent_accent_confirm_redo">Refazer %1$d ações?</string>
     <string name="recent_accent_do_undo">Desfazer</string>
     <string name="recent_accent_do_redo">Refazer</string>
+    <string name="recent_accent_confirmation_step">%1$d. %2$s</string>
 </resources>
