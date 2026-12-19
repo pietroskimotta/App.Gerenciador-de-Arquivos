@@ -3,4 +3,6 @@
     <string name="theme_title">Tema</string>
     <string name="recent_accent_undo">Desfazer (%1$d)</string>
     <string name="recent_accent_redo">Refazer (%1$d)</string>
+    <string name="recent_accent_removal_description">Remoção de %1$s</string>
+    <string name="recent_accent_clear_description">Limpeza completa</string>
 </resources>

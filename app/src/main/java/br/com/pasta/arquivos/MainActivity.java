@@ -681,8 +681,12 @@ public final class MainActivity extends Activity {
             LinearLayout actionButtons = row();
             Button undo = button(getString(R.string.recent_accent_undo, 0), false, () -> {});
             Button redo = button(getString(R.string.recent_accent_redo, 0), false, () -> {});
-            actionButtons.addView(undo, new LinearLayout.LayoutParams(0, dp(48), 1));
-            LinearLayout.LayoutParams redoSize = new LinearLayout.LayoutParams(0, dp(48), 1);
+            undo.setMinimumHeight(dp(48));
+            redo.setMinimumHeight(dp(48));
+            padding(undo, 12, 6, 12, 6);
+            padding(redo, 12, 6, 12, 6);
+            actionButtons.addView(undo, new LinearLayout.LayoutParams(0, -2, 1));
+            LinearLayout.LayoutParams redoSize = new LinearLayout.LayoutParams(0, -2, 1);
             redoSize.setMarginStart(dp(8));
             actionButtons.addView(redo, redoSize);
             add(historyActions, actionButtons, -1, -2, 8);
@@ -699,17 +703,9 @@ public final class MainActivity extends Activity {
                 clear.setVisibility(hasColors ? View.VISIBLE : View.GONE);
                 scroll.setVisibility(hasColors ? View.VISIBLE : View.GONE);
                 empty.setVisibility(hasColors ? View.GONE : View.VISIBLE);
-                int undoCount = undoRemovals.size();
-                int redoCount = redoRemovals.size();
-                boolean canUndo = undoCount > 0;
-                boolean canRedo = redoCount > 0;
-                undo.setText(getString(R.string.recent_accent_undo, undoCount));
-                redo.setText(getString(R.string.recent_accent_redo, redoCount));
-                undo.setEnabled(canUndo);
-                undo.setAlpha(canUndo ? 1f : 0.48f);
-                redo.setEnabled(canRedo);
-                redo.setAlpha(canRedo ? 1f : 0.48f);
-                historyActions.setVisibility(canUndo || canRedo ? View.VISIBLE : View.GONE);
+                updateRecentAccentAction(undo, R.string.recent_accent_undo, undoRemovals);
+                updateRecentAccentAction(redo, R.string.recent_accent_redo, redoRemovals);
+                historyActions.setVisibility(undo.isEnabled() || redo.isEnabled() ? View.VISIBLE : View.GONE);
             };
             Consumer<RecentAccentRemoval> applyRemoval = removal -> {
                 undoRemovals.addLast(removal);
@@ -777,6 +773,19 @@ public final class MainActivity extends Activity {
         panel.addView(section, dimensions(-1, -2));
     }
 
+    private void updateRecentAccentAction(Button button, int label, ArrayDeque<RecentAccentRemoval> removals) {
+        String title = getString(label, removals.size());
+        RecentAccentRemoval next = removals.peekLast();
+        if (next != null) {
+            String description = next.clearsHistory() ? getString(R.string.recent_accent_clear_description)
+                : getString(R.string.recent_accent_removal_description, AccentChoice.formatHex(next.color()));
+            title += "\n" + description;
+        }
+        button.setText(title);
+        button.setEnabled(next != null);
+        button.setAlpha(next != null ? 1f : 0.48f);
+    }
+
     private View recentAccentSwatch(AccentColorPicker picker, int color, Runnable removeColor) {
         String hex = AccentChoice.formatHex(color);
         LinearLayout entry = row();
@@ -832,12 +841,16 @@ public final class MainActivity extends Activity {
     private void saveRecentAccentHistory(SharedPreferences.Editor editor, String history) {
         JSONArray undo = new JSONArray();
         JSONArray redo = new JSONArray();
-        undoRemovals.forEach(removal -> undo.put(removal.before()));
-        redoRemovals.forEach(removal -> redo.put(removal.after()));
+        undoRemovals.forEach(removal -> undo.put(recentAccentSnapshot(removal, removal.before())));
+        redoRemovals.forEach(removal -> redo.put(recentAccentSnapshot(removal, removal.after())));
         editor.putString(RECENT_ACCENTS, history)
             .putString(RECENT_ACCENT_UNDO, undo.toString())
             .putString(RECENT_ACCENT_REDO, redo.toString())
             .apply();
+    }
+
+    private static Object recentAccentSnapshot(RecentAccentRemoval removal, String colors) {
+        return removal.clearsHistory() ? new JSONObject(Collections.singletonMap("clear", colors)) : colors;
     }
 
     private void loadRecentAccentRemovals(ArrayDeque<RecentAccentRemoval> removals, String key, boolean undo) {
@@ -853,14 +866,18 @@ public final class MainActivity extends Activity {
             }
             // The last saved step is next. Each older step starts at the resulting list.
             for (int i = snapshots.length() - 1; i >= 0; i--) {
-                String snapshot = snapshots.getString(i);
+                JSONObject clearSnapshot = snapshots.optJSONObject(i);
+                String snapshot = clearSnapshot != null ? clearSnapshot.getString("clear") : snapshots.getString(i);
                 String before = undo ? snapshot : current;
                 String after = undo ? current : snapshot;
                 LinkedHashSet<Integer> colors = parseRecentAccents(before);
                 if (colors.isEmpty() || !serializeRecentAccents(colors).equals(before)) {
                     return;
                 }
-                if (after.isEmpty() && colors.size() > 1) {
+                if (clearSnapshot != null && !after.isEmpty()) {
+                    return;
+                }
+                if (after.isEmpty() && (clearSnapshot != null || colors.size() > 1)) {
                     restored.addFirst(new RecentAccentRemoval(null, -1, before, after));
                 } else {
                     Set<Integer> removed = new LinkedHashSet<>(colors);
