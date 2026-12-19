@@ -857,7 +857,7 @@ public final class MainActivity extends Activity {
         LinearLayout content = column();
         padding(content, 24, 8, 24, 12);
         add(content, label(String.join("\n", selectedSteps), 14, colors.text, false), -1, -2, 4);
-        addRecentAccentPreviewHeading(content, R.string.recent_accent_result_title);
+        addRecentAccentPreviewHeading(content, getString(R.string.recent_accent_result_title, result.size()));
         Set<Integer> restored = new LinkedHashSet<>(result);
         restored.removeAll(current);
         Set<Integer> removed = new LinkedHashSet<>(current);
@@ -873,7 +873,7 @@ public final class MainActivity extends Activity {
         }
 
         if (!removed.isEmpty()) {
-            addRecentAccentPreviewHeading(content, R.string.recent_accent_result_removed);
+            addRecentAccentPreviewHeading(content, getString(R.string.recent_accent_result_removed));
             for (int color : removed) {
                 addRecentAccentPreviewColor(content, color, false);
             }
@@ -884,8 +884,8 @@ public final class MainActivity extends Activity {
         return scroll;
     }
 
-    private void addRecentAccentPreviewHeading(LinearLayout content, int title) {
-        TextView heading = label(getString(title), 15, colors.text, true);
+    private void addRecentAccentPreviewHeading(LinearLayout content, String title) {
+        TextView heading = label(title, 15, colors.text, true);
         if (Build.VERSION.SDK_INT >= 28) {
             heading.setAccessibilityHeading(true);
         }
