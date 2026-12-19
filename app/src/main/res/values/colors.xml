@@ -14,4 +14,8 @@
     <color name="accent_pink_dark">#FFABCC</color>
     <color name="accent_orange_light">#974500</color>
     <color name="accent_orange_dark">#FFC18D</color>
+    <color name="recent_accent_gain_light">#146C43</color>
+    <color name="recent_accent_gain_dark">#7DDBA8</color>
+    <color name="recent_accent_loss_light">#B42318</color>
+    <color name="recent_accent_loss_dark">#FF9B93</color>
 </resources>

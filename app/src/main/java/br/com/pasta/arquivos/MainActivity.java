@@ -877,13 +877,19 @@ public final class MainActivity extends Activity {
         }
         add(content, label(change, 14, colors.text, true), -1, -2, 8);
         String percentChange = getString(R.string.recent_accent_percent_no_base);
+        int percentColor = colors.secondaryText;
         if (!current.isEmpty()) {
+            if (difference > 0) {
+                percentColor = getColor(darkTheme ? R.color.recent_accent_gain_dark : R.color.recent_accent_gain_light);
+            } else if (difference < 0) {
+                percentColor = getColor(darkTheme ? R.color.recent_accent_loss_dark : R.color.recent_accent_loss_light);
+            }
             NumberFormat format = NumberFormat.getPercentInstance();
             format.setMaximumFractionDigits(1);
             String formatted = format.format((double) difference / current.size());
             percentChange = getString(R.string.recent_accent_percent_change, difference > 0 ? "+" + formatted : formatted);
         }
-        add(content, label(percentChange, 14, colors.secondaryText, false), -1, -2, 4);
+        add(content, label(percentChange, 14, percentColor, false), -1, -2, 4);
         addRecentAccentPreviewHeading(content, getString(R.string.recent_accent_result_title));
         Set<Integer> restored = new LinkedHashSet<>(result);
         restored.removeAll(current);
