@@ -110,6 +110,8 @@ public final class MainActivity extends Activity {
     private AlertDialog favoriteScanProgress;
     private final FavoriteSectionTotals favoriteSectionTotals = new FavoriteSectionTotals();
     private SharedPreferences preferences;
+    private final ArrayDeque<RecentAccentRemoval> undoRemovals = new ArrayDeque<>();
+    private final ArrayDeque<RecentAccentRemoval> redoRemovals = new ArrayDeque<>();
     private ThemeMode themeMode;
     private boolean darkTheme;
     private AppColors colors;
@@ -650,7 +652,7 @@ public final class MainActivity extends Activity {
             .show();
     }
 
-    private record RecentAccentRemoval(String hex, View entry, int position, String before, String after) {}
+    private record RecentAccentRemoval(int color, int position, String before, String after) {}
 
     private void addRecentAccentSection(LinearLayout panel, AccentColorPicker picker, boolean dark) {
         LinearLayout section = column();
@@ -661,12 +663,11 @@ public final class MainActivity extends Activity {
         TextView empty = label("As cores salvas aparecerão aqui.", 13, colors.secondaryText, false);
         add(section, empty, -1, -2, 4);
         Set<Integer> recent = recentAccents(dark);
-        if (!recent.isEmpty()) {
-            ArrayDeque<RecentAccentRemoval> undoRemovals = new ArrayDeque<>();
-            ArrayDeque<RecentAccentRemoval> redoRemovals = new ArrayDeque<>();
+        if (!recent.isEmpty() || !undoRemovals.isEmpty() || !redoRemovals.isEmpty()) {
             LinearLayout historyActions = column();
             TextView historyStatus = label("", 13, colors.secondaryText, false);
             historyStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            historyStatus.setVisibility(View.GONE);
             historyActions.addView(historyStatus, dimensions(-1, -2));
 
             LinearLayout actionButtons = row();
@@ -700,18 +701,30 @@ public final class MainActivity extends Activity {
             };
             Consumer<RecentAccentRemoval> applyRemoval = removal -> {
                 preferences.edit().putString(RECENT_ACCENTS, removal.after()).apply();
-                swatches.removeView(removal.entry());
+                swatches.removeViewAt(removal.position());
                 undoRemovals.addLast(removal);
-                historyStatus.setText("Cor " + removal.hex() + " removida.");
+                historyStatus.setVisibility(View.VISIBLE);
+                historyStatus.setText("Cor " + AccentChoice.formatHex(removal.color()) + " removida.");
                 updateHistoryVisibility.run();
+            };
+            Consumer<Integer> removeColor = color -> {
+                Set<Integer> previous = recentAccents(dark);
+                int position = new ArrayList<>(previous).indexOf(color);
+                Set<Integer> remaining = new LinkedHashSet<>(previous);
+                remaining.remove(color);
+                redoRemovals.clear();
+                applyRemoval.accept(new RecentAccentRemoval(color, position,
+                    serializeRecentAccents(previous), serializeRecentAccents(remaining)));
             };
             undo.setOnClickListener(view -> {
                 RecentAccentRemoval removal = undoRemovals.pollLast();
                 if (removal != null) {
                     preferences.edit().putString(RECENT_ACCENTS, removal.before()).apply();
-                    swatches.addView(removal.entry(), removal.position());
+                    int color = removal.color();
+                    swatches.addView(recentAccentSwatch(picker, color, () -> removeColor.accept(color)), removal.position());
                     redoRemovals.addLast(removal);
-                    historyStatus.setText("Cor " + removal.hex() + " restaurada.");
+                    historyStatus.setVisibility(View.VISIBLE);
+                    historyStatus.setText("Cor " + AccentChoice.formatHex(color) + " restaurada.");
                     updateHistoryVisibility.run();
                 }
             });
@@ -735,38 +748,34 @@ public final class MainActivity extends Activity {
                 .show());
 
             for (int color : recent) {
-                String hex = AccentChoice.formatHex(color);
-                LinearLayout entry = row();
-                Button swatch = button(hex, false, () -> picker.setSelectedColor(color));
-                int foreground = textOnColor(color);
-                swatch.setTextColor(foreground);
-                swatch.setContentDescription("Usar cor " + hex);
-                RippleDrawable background = clickable(color, 12, foreground);
-                ((GradientDrawable) background.getDrawable(0)).setStroke(dp(1),
-                    (foreground & 0xFFFFFF) | 0x44000000);
-                swatch.setBackground(background);
-                entry.addView(swatch, dimensions(88, 48));
-                Glyph remove = iconButton("close", "Remover cor " + hex + " do histórico", () -> dialogBuilder()
-                    .setTitle("Remover " + hex + " do histórico?")
-                    .setNegativeButton("Cancelar", null)
-                    .setPositiveButton("Remover", (dialog, which) -> {
-                        int position = swatches.indexOfChild(entry);
-                        Set<Integer> previous = recentAccents(dark);
-                        Set<Integer> remaining = new LinkedHashSet<>(previous);
-                        remaining.remove(color);
-                        redoRemovals.clear();
-                        applyRemoval.accept(new RecentAccentRemoval(hex, entry, position,
-                            serializeRecentAccents(previous), serializeRecentAccents(remaining)));
-                    })
-                    .show());
-                entry.addView(remove, dimensions(48, 48));
-                LinearLayout.LayoutParams size = dimensions(-2, 48);
-                size.setMarginEnd(dp(8));
-                swatches.addView(entry, size);
+                swatches.addView(recentAccentSwatch(picker, color, () -> removeColor.accept(color)));
             }
             updateHistoryVisibility.run();
         }
         panel.addView(section, dimensions(-1, -2));
+    }
+
+    private View recentAccentSwatch(AccentColorPicker picker, int color, Runnable removeColor) {
+        String hex = AccentChoice.formatHex(color);
+        LinearLayout entry = row();
+        Button swatch = button(hex, false, () -> picker.setSelectedColor(color));
+        int foreground = textOnColor(color);
+        swatch.setTextColor(foreground);
+        swatch.setContentDescription("Usar cor " + hex);
+        RippleDrawable background = clickable(color, 12, foreground);
+        ((GradientDrawable) background.getDrawable(0)).setStroke(dp(1), (foreground & 0xFFFFFF) | 0x44000000);
+        swatch.setBackground(background);
+        entry.addView(swatch, dimensions(88, 48));
+        Glyph remove = iconButton("close", "Remover cor " + hex + " do histórico", () -> dialogBuilder()
+            .setTitle("Remover " + hex + " do histórico?")
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Remover", (dialog, which) -> removeColor.run())
+            .show());
+        entry.addView(remove, dimensions(48, 48));
+        LinearLayout.LayoutParams size = dimensions(-2, 48);
+        size.setMarginEnd(dp(8));
+        entry.setLayoutParams(size);
+        return entry;
     }
 
     private Set<Integer> recentAccents(boolean dark) {
@@ -885,7 +894,12 @@ public final class MainActivity extends Activity {
         LinkedHashSet<Integer> recent = new LinkedHashSet<>();
         recent.add(AccentChoice.fromPreference(value).color(this, dark));
         recent.addAll(recentAccents(dark));
-        preferences.edit().putString(key, value).putString(RECENT_ACCENTS, serializeRecentAccents(recent)).apply();
+        String history = serializeRecentAccents(recent);
+        if (!history.equals(preferences.getString(RECENT_ACCENTS, null))) {
+            undoRemovals.clear();
+            redoRemovals.clear();
+        }
+        preferences.edit().putString(key, value).putString(RECENT_ACCENTS, history).apply();
         if (dark == darkTheme) {
             recreate();
         } else {
