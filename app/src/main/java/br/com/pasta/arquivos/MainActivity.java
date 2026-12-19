@@ -83,6 +83,8 @@ import java.util.stream.Collectors;
 public final class MainActivity extends Activity {
     private static final int PICK_FOLDER = 41;
     private static final String THEME_PREFERENCE = "appearanceTheme";
+    private static final String RECENT_ACCENTS = "recentAccentColors";
+    private static final int RECENT_ACCENT_LIMIT = 8;
     private static final String LIGHT_ACCENT_PREFERENCE = "lightAccentPalette";
     private static final String DARK_ACCENT_PREFERENCE = "darkAccentPalette";
     private static final String GROUP_FAVORITES = "groupFavoritesByStorage";
@@ -631,6 +633,7 @@ public final class MainActivity extends Activity {
         pasteSize.setMarginStart(dp(8));
         clipboardActions.addView(button("Colar HEX", false, () -> pasteVisualAccent(picker)), pasteSize);
         panel.addView(clipboardActions, dimensions(-1, 56));
+        addRecentAccentSection(panel, picker, dark);
 
         ScrollView scroll = new ScrollView(this);
         scroll.addView(panel, dimensions(-1, -2));
@@ -644,6 +647,60 @@ public final class MainActivity extends Activity {
                 }
             })
             .show();
+    }
+
+    private void addRecentAccentSection(LinearLayout panel, AccentColorPicker picker, boolean dark) {
+        LinearLayout section = column();
+        padding(section, 24, 8, 24, 12);
+        section.addView(label("Cores recentes", 15, colors.text, true));
+        Set<Integer> recent = recentAccents(dark);
+        if (recent.isEmpty()) {
+            add(section, label("As cores salvas aparecerão aqui.", 13, colors.secondaryText, false), -1, -2, 4);
+        } else {
+            HorizontalScrollView scroll = new HorizontalScrollView(this);
+            LinearLayout swatches = row();
+            for (int color : recent) {
+                String hex = AccentChoice.formatHex(color);
+                Button swatch = button(hex, false, () -> picker.setSelectedColor(color));
+                int foreground = textOnColor(color);
+                swatch.setTextColor(foreground);
+                swatch.setContentDescription("Usar cor " + hex);
+                RippleDrawable background = clickable(color, 12, foreground);
+                ((GradientDrawable) background.getDrawable(0)).setStroke(dp(1),
+                    (foreground & 0xFFFFFF) | 0x44000000);
+                swatch.setBackground(background);
+                LinearLayout.LayoutParams size = dimensions(88, 48);
+                size.setMarginEnd(dp(8));
+                swatches.addView(swatch, size);
+            }
+            scroll.addView(swatches);
+            add(section, scroll, -1, -2, 8);
+        }
+        panel.addView(section, dimensions(-1, -2));
+    }
+
+    private Set<Integer> recentAccents(boolean dark) {
+        LinkedHashSet<Integer> recent = new LinkedHashSet<>();
+        String history = preferences.getString(RECENT_ACCENTS, null);
+        if (history == null) {
+            // Older versions only stored the current choice for each theme.
+            for (boolean mode : new boolean[] {dark, !dark}) {
+                if (preferences.contains(accentPreferenceKey(mode))) {
+                    recent.add(preferredAccent(mode).color(this, mode));
+                }
+            }
+        } else {
+            for (String value : history.split(",")) {
+                Integer color = AccentChoice.parseHex(value);
+                if (color != null) {
+                    recent.add(color);
+                    if (recent.size() == RECENT_ACCENT_LIMIT) {
+                        break;
+                    }
+                }
+            }
+        }
+        return recent;
     }
 
     private void copyVisualAccent(int color) {
@@ -735,7 +792,12 @@ public final class MainActivity extends Activity {
         if (value.equals(preferences.getString(key, AccentPalette.DEFAULT.name()))) {
             return;
         }
-        preferences.edit().putString(key, value).apply();
+        LinkedHashSet<Integer> recent = new LinkedHashSet<>();
+        recent.add(AccentChoice.fromPreference(value).color(this, dark));
+        recent.addAll(recentAccents(dark));
+        String history = recent.stream().limit(RECENT_ACCENT_LIMIT).map(AccentChoice::formatHex)
+            .collect(Collectors.joining(","));
+        preferences.edit().putString(key, value).putString(RECENT_ACCENTS, history).apply();
         if (dark == darkTheme) {
             recreate();
         } else {
