@@ -656,7 +656,11 @@ public final class MainActivity extends Activity {
             .show();
     }
 
-    private record RecentAccentRemoval(int color, int position, String before, String after) {}
+    private record RecentAccentRemoval(Integer color, int position, String before, String after) {
+        boolean clearsHistory() {
+            return color == null;
+        }
+    }
 
     private void addRecentAccentSection(LinearLayout panel, AccentColorPicker picker, boolean dark) {
         LinearLayout section = column();
@@ -706,9 +710,14 @@ public final class MainActivity extends Activity {
             Consumer<RecentAccentRemoval> applyRemoval = removal -> {
                 undoRemovals.addLast(removal);
                 saveRecentAccentHistory(preferences.edit(), removal.after());
-                swatches.removeViewAt(removal.position());
+                if (removal.clearsHistory()) {
+                    swatches.removeAllViews();
+                    historyStatus.setText("Histórico limpo.");
+                } else {
+                    swatches.removeViewAt(removal.position());
+                    historyStatus.setText("Cor " + AccentChoice.formatHex(removal.color()) + " removida.");
+                }
                 historyStatus.setVisibility(View.VISIBLE);
-                historyStatus.setText("Cor " + AccentChoice.formatHex(removal.color()) + " removida.");
                 updateHistoryVisibility.run();
             };
             Consumer<Integer> removeColor = color -> {
@@ -725,10 +734,17 @@ public final class MainActivity extends Activity {
                 if (removal != null) {
                     redoRemovals.addLast(removal);
                     saveRecentAccentHistory(preferences.edit(), removal.before());
-                    int color = removal.color();
-                    swatches.addView(recentAccentSwatch(picker, color, () -> removeColor.accept(color)), removal.position());
+                    if (removal.clearsHistory()) {
+                        for (int color : parseRecentAccents(removal.before())) {
+                            swatches.addView(recentAccentSwatch(picker, color, () -> removeColor.accept(color)));
+                        }
+                        historyStatus.setText("Histórico restaurado.");
+                    } else {
+                        int color = removal.color();
+                        swatches.addView(recentAccentSwatch(picker, color, () -> removeColor.accept(color)), removal.position());
+                        historyStatus.setText("Cor " + AccentChoice.formatHex(color) + " restaurada.");
+                    }
                     historyStatus.setVisibility(View.VISIBLE);
-                    historyStatus.setText("Cor " + AccentChoice.formatHex(color) + " restaurada.");
                     updateHistoryVisibility.run();
                 }
             });
@@ -743,11 +759,9 @@ public final class MainActivity extends Activity {
                 .setMessage("Todas as cores recentes dos temas claro e escuro serão removidas.")
                 .setNegativeButton("Cancelar", null)
                 .setPositiveButton("Limpar", (dialog, which) -> {
-                    undoRemovals.clear();
+                    String before = serializeRecentAccents(recentAccents(dark));
                     redoRemovals.clear();
-                    saveRecentAccentHistory(preferences.edit(), "");
-                    swatches.removeAllViews();
-                    updateHistoryVisibility.run();
+                    applyRemoval.accept(new RecentAccentRemoval(null, -1, before, ""));
                 })
                 .show());
 
@@ -839,18 +853,25 @@ public final class MainActivity extends Activity {
                 String before = undo ? snapshot : current;
                 String after = undo ? current : snapshot;
                 LinkedHashSet<Integer> colors = parseRecentAccents(before);
-                Set<Integer> removed = new LinkedHashSet<>(colors);
-                removed.removeAll(parseRecentAccents(after));
-                if (removed.size() != 1 || !serializeRecentAccents(colors).equals(before)) {
+                if (colors.isEmpty() || !serializeRecentAccents(colors).equals(before)) {
                     return;
                 }
-                int color = removed.iterator().next();
-                int position = new ArrayList<>(colors).indexOf(color);
-                colors.remove(color);
-                if (!serializeRecentAccents(colors).equals(after)) {
-                    return;
+                if (after.isEmpty() && colors.size() > 1) {
+                    restored.addFirst(new RecentAccentRemoval(null, -1, before, after));
+                } else {
+                    Set<Integer> removed = new LinkedHashSet<>(colors);
+                    removed.removeAll(parseRecentAccents(after));
+                    if (removed.size() != 1) {
+                        return;
+                    }
+                    int color = removed.iterator().next();
+                    int position = new ArrayList<>(colors).indexOf(color);
+                    colors.remove(color);
+                    if (!serializeRecentAccents(colors).equals(after)) {
+                        return;
+                    }
+                    restored.addFirst(new RecentAccentRemoval(color, position, before, after));
                 }
-                restored.addFirst(new RecentAccentRemoval(color, position, before, after));
                 current = snapshot;
             }
         } catch (JSONException | ClassCastException ignored) {
