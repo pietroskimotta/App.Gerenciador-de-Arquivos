@@ -5,4 +5,8 @@
     <string name="recent_accent_redo">Refazer (%1$d)</string>
     <string name="recent_accent_removal_description">Remoção de %1$s</string>
     <string name="recent_accent_clear_description">Limpeza completa</string>
+    <string name="recent_accent_view_actions">Ver ações</string>
+    <string name="recent_accent_actions_title">Ações de cores recentes</string>
+    <string name="recent_accent_no_actions">Nenhuma ação disponível.</string>
+    <string name="recent_accent_actions_close">Fechar</string>
 </resources>

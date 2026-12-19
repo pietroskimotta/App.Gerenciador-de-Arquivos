@@ -69,6 +69,7 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -690,6 +691,9 @@ public final class MainActivity extends Activity {
             redoSize.setMarginStart(dp(8));
             actionButtons.addView(redo, redoSize);
             add(historyActions, actionButtons, -1, -2, 8);
+            Button viewActions = button(getString(R.string.recent_accent_view_actions), false, this::showRecentAccentActions);
+            viewActions.setMinimumHeight(dp(48));
+            add(historyActions, viewActions, -1, -2, 8);
 
             HorizontalScrollView scroll = new HorizontalScrollView(this);
             LinearLayout swatches = row();
@@ -777,13 +781,45 @@ public final class MainActivity extends Activity {
         String title = getString(label, removals.size());
         RecentAccentRemoval next = removals.peekLast();
         if (next != null) {
-            String description = next.clearsHistory() ? getString(R.string.recent_accent_clear_description)
-                : getString(R.string.recent_accent_removal_description, AccentChoice.formatHex(next.color()));
-            title += "\n" + description;
+            title += "\n" + recentAccentActionDescription(next);
         }
         button.setText(title);
         button.setEnabled(next != null);
         button.setAlpha(next != null ? 1f : 0.48f);
+    }
+
+    private String recentAccentActionDescription(RecentAccentRemoval removal) {
+        return removal.clearsHistory() ? getString(R.string.recent_accent_clear_description)
+            : getString(R.string.recent_accent_removal_description, AccentChoice.formatHex(removal.color()));
+    }
+
+    private void showRecentAccentActions() {
+        LinearLayout actions = column();
+        padding(actions, 24, 8, 24, 16);
+        addRecentAccentActionList(actions, R.string.recent_accent_undo, undoRemovals);
+        addRecentAccentActionList(actions, R.string.recent_accent_redo, redoRemovals);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(actions, dimensions(-1, -2));
+        dialogBuilder()
+            .setTitle(R.string.recent_accent_actions_title)
+            .setView(scroll)
+            .setPositiveButton(R.string.recent_accent_actions_close, null)
+            .show();
+    }
+
+    private void addRecentAccentActionList(LinearLayout actions, int title, ArrayDeque<RecentAccentRemoval> removals) {
+        TextView heading = label(getString(title, removals.size()), 15, colors.text, true);
+        if (Build.VERSION.SDK_INT >= 28) {
+            heading.setAccessibilityHeading(true);
+        }
+        add(actions, heading, -1, -2, 12);
+        if (removals.isEmpty()) {
+            add(actions, label(getString(R.string.recent_accent_no_actions), 13, colors.secondaryText, false), -1, -2, 6);
+        }
+        Iterator<RecentAccentRemoval> steps = removals.descendingIterator();
+        while (steps.hasNext()) {
+            add(actions, label(recentAccentActionDescription(steps.next()), 14, colors.text, false), -1, -2, 6);
+        }
     }
 
     private View recentAccentSwatch(AccentColorPicker picker, int color, Runnable removeColor) {
