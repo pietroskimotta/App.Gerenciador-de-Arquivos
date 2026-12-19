@@ -659,18 +659,18 @@ public final class MainActivity extends Activity {
         add(section, empty, -1, -2, 4);
         Set<Integer> recent = recentAccents(dark);
         if (!recent.isEmpty()) {
-            LinearLayout undoRow = row();
-            TextView removalStatus = label("", 13, colors.secondaryText, false);
-            removalStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-            undoRow.addView(removalStatus, new LinearLayout.LayoutParams(0, -2, 1));
-            Button undo = button("Desfazer", false, () -> {});
-            undoRow.addView(undo, dimensions(-2, 48));
-            undoRow.setVisibility(View.GONE);
+            LinearLayout historyActionRow = row();
+            TextView historyStatus = label("", 13, colors.secondaryText, false);
+            historyStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            historyActionRow.addView(historyStatus, new LinearLayout.LayoutParams(0, -2, 1));
+            Button historyAction = button("Desfazer", false, () -> {});
+            historyActionRow.addView(historyAction, dimensions(-2, 48));
+            historyActionRow.setVisibility(View.GONE);
 
             HorizontalScrollView scroll = new HorizontalScrollView(this);
             LinearLayout swatches = row();
             scroll.addView(swatches);
-            add(section, undoRow, -1, -2, 8);
+            add(section, historyActionRow, -1, -2, 8);
             add(section, scroll, -1, -2, 8);
             Button clear = button("Limpar histórico", false, () -> {});
             header.addView(clear, dimensions(-2, 48));
@@ -687,7 +687,8 @@ public final class MainActivity extends Activity {
                 .setPositiveButton("Limpar", (dialog, which) -> {
                     preferences.edit().putString(RECENT_ACCENTS, "").apply();
                     swatches.removeAllViews();
-                    undoRow.setVisibility(View.GONE);
+                    historyActionRow.setVisibility(View.GONE);
+                    historyAction.setOnClickListener(null);
                     updateHistoryVisibility.run();
                 })
                 .show());
@@ -712,17 +713,25 @@ public final class MainActivity extends Activity {
                         Set<Integer> previous = recentAccents(dark);
                         Set<Integer> remaining = new LinkedHashSet<>(previous);
                         remaining.remove(color);
-                        preferences.edit().putString(RECENT_ACCENTS, serializeRecentAccents(remaining)).apply();
-                        swatches.removeView(entry);
-                        updateHistoryVisibility.run();
-                        removalStatus.setText("Cor " + hex + " removida.");
-                        undo.setOnClickListener(clicked -> {
-                            preferences.edit().putString(RECENT_ACCENTS, serializeRecentAccents(previous)).apply();
-                            swatches.addView(entry, position);
-                            undoRow.setVisibility(View.GONE);
+                        String beforeRemoval = serializeRecentAccents(previous);
+                        String afterRemoval = serializeRecentAccents(remaining);
+                        Runnable toggleRemoval = () -> {
+                            if (entry.getParent() == swatches) {
+                                preferences.edit().putString(RECENT_ACCENTS, afterRemoval).apply();
+                                swatches.removeView(entry);
+                                historyStatus.setText("Cor " + hex + " removida.");
+                                historyAction.setText("Desfazer");
+                            } else {
+                                preferences.edit().putString(RECENT_ACCENTS, beforeRemoval).apply();
+                                swatches.addView(entry, position);
+                                historyStatus.setText("Cor " + hex + " restaurada.");
+                                historyAction.setText("Refazer");
+                            }
                             updateHistoryVisibility.run();
-                        });
-                        undoRow.setVisibility(View.VISIBLE);
+                        };
+                        historyAction.setOnClickListener(clicked -> toggleRemoval.run());
+                        toggleRemoval.run();
+                        historyActionRow.setVisibility(View.VISIBLE);
                     })
                     .show());
                 entry.addView(remove, dimensions(48, 48));
