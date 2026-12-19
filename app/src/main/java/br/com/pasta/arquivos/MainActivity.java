@@ -813,15 +813,27 @@ public final class MainActivity extends Activity {
             .setView(scroll)
             .setPositiveButton(R.string.recent_accent_actions_close, null)
             .create();
-        addRecentAccentActionList(actions, R.string.recent_accent_undo, undoRemovals, count -> {
-            dialog.dismiss();
-            undoThrough.accept(count);
-        });
-        addRecentAccentActionList(actions, R.string.recent_accent_redo, redoRemovals, count -> {
-            dialog.dismiss();
-            redoThrough.accept(count);
-        });
+        addRecentAccentActionList(actions, R.string.recent_accent_undo, undoRemovals, count ->
+            confirmRecentAccentBatch(dialog, count, R.string.recent_accent_confirm_undo, R.string.recent_accent_do_undo, undoThrough));
+        addRecentAccentActionList(actions, R.string.recent_accent_redo, redoRemovals, count ->
+            confirmRecentAccentBatch(dialog, count, R.string.recent_accent_confirm_redo, R.string.recent_accent_do_redo, redoThrough));
         dialog.show();
+    }
+
+    private void confirmRecentAccentBatch(AlertDialog actions, int count, int title, int confirm, IntConsumer applyThrough) {
+        Runnable applySelection = () -> {
+            actions.dismiss();
+            applyThrough.accept(count);
+        };
+        if (count == 1) {
+            applySelection.run();
+            return;
+        }
+        dialogBuilder()
+            .setTitle(getString(title, count))
+            .setNegativeButton(R.string.recent_accent_actions_cancel, null)
+            .setPositiveButton(confirm, (dialog, which) -> applySelection.run())
+            .show();
     }
 
     private void addRecentAccentActionList(LinearLayout actions, int title, ArrayDeque<RecentAccentRemoval> removals,
