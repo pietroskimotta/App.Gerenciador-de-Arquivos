@@ -652,11 +652,14 @@ public final class MainActivity extends Activity {
     private void addRecentAccentSection(LinearLayout panel, AccentColorPicker picker, boolean dark) {
         LinearLayout section = column();
         padding(section, 24, 8, 24, 12);
-        section.addView(label("Cores recentes", 15, colors.text, true));
+        LinearLayout header = row();
+        header.addView(label("Cores recentes", 15, colors.text, true), new LinearLayout.LayoutParams(0, -2, 1));
+        section.addView(header, dimensions(-1, -2));
+        TextView empty = label("As cores salvas aparecerão aqui.", 13, colors.secondaryText, false);
+        add(section, empty, -1, -2, 4);
         Set<Integer> recent = recentAccents(dark);
-        if (recent.isEmpty()) {
-            add(section, label("As cores salvas aparecerão aqui.", 13, colors.secondaryText, false), -1, -2, 4);
-        } else {
+        if (!recent.isEmpty()) {
+            empty.setVisibility(View.GONE);
             HorizontalScrollView scroll = new HorizontalScrollView(this);
             LinearLayout swatches = row();
             for (int color : recent) {
@@ -675,6 +678,20 @@ public final class MainActivity extends Activity {
             }
             scroll.addView(swatches);
             add(section, scroll, -1, -2, 8);
+            Button clear = button("Limpar histórico", false, () -> {});
+            clear.setOnClickListener(view -> dialogBuilder()
+                .setTitle("Limpar histórico de cores?")
+                .setMessage("Todas as cores recentes dos temas claro e escuro serão removidas.")
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Limpar", (dialog, which) -> {
+                    // An absent key would bring back the colors saved by older app versions.
+                    preferences.edit().putString(RECENT_ACCENTS, "").apply();
+                    header.removeView(clear);
+                    section.removeView(scroll);
+                    empty.setVisibility(View.VISIBLE);
+                })
+                .show());
+            header.addView(clear, dimensions(-2, 48));
         }
         panel.addView(section, dimensions(-1, -2));
     }
