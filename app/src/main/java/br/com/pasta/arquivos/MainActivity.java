@@ -857,7 +857,18 @@ public final class MainActivity extends Activity {
         LinearLayout content = column();
         padding(content, 24, 8, 24, 12);
         add(content, label(String.join("\n", selectedSteps), 14, colors.text, false), -1, -2, 4);
-        addRecentAccentPreviewHeading(content, getString(R.string.recent_accent_result_title, result.size()));
+        LinearLayout comparison = row();
+        comparison.setGravity(Gravity.TOP);
+        TextView currentCount = label(getString(R.string.recent_accent_current_count, current.size()),
+            14, colors.text, true);
+        comparison.addView(currentCount, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView resultCount = label(getString(R.string.recent_accent_final_count, result.size()),
+            14, colors.text, true);
+        LinearLayout.LayoutParams resultSize = new LinearLayout.LayoutParams(0, -2, 1);
+        resultSize.setMarginStart(dp(8));
+        comparison.addView(resultCount, resultSize);
+        add(content, comparison, -1, -2, 16);
+        addRecentAccentPreviewHeading(content, getString(R.string.recent_accent_result_title));
         Set<Integer> restored = new LinkedHashSet<>(result);
         restored.removeAll(current);
         Set<Integer> removed = new LinkedHashSet<>(current);
